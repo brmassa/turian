@@ -433,6 +433,7 @@ public sealed class PlayModeService(
             .AddSingleton<ISessionLifetime>(_ => lifetimes!)
             .AddSingleton<IAssetLoader>(_ => new RuntimeAssetLoader(assetDatabase, () => DataAssets))
             .AddSingleton<IInputSource>(Input)
+            .AddSingleton<SafeAreaService>()
             .AddInputActions()
             .AddSimulationLoop();
 

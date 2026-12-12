@@ -399,6 +399,7 @@ public sealed class SceneDocumentPanelTests(VulkanFixture fixture) : IClassFixtu
             .AddSingleton(new GameKeyboardInput(new ShortcutService(NullLogger.Instance)))
             .AddSingleton(harness.Play)
             .AddSingleton(new EditorCameraSettings())
+            .AddSingleton(new GameViewSettings())
             .AddSingleton<ILogger>(NullLogger.Instance)
             .AddSingleton(harness.Undo)
             .AddSingleton(stage)

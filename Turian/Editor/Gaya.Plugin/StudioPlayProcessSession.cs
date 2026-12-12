@@ -260,6 +260,10 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
     /// <summary>Asks the child to render at a new pixel size; the worker ignores sizes it cannot capture.</summary>
     public Task ResizeAsync(uint width, uint height) => SendAsync("resize", x: width, y: height);
 
+    /// <summary>Tells the child the safe-area insets of the previewed device so the game reads them from its service.</summary>
+    public Task SafeAreaAsync(SafeAreaInsets insets) =>
+        SendAsync("safe-area", jsonValue: PlayWorkerProtocol.FormatSafeArea(insets));
+
     Task SendAsync(string kind, string? key = null, bool? down = null, string? button = null,
         float? x = null, float? y = null, float? scroll = null, long? expectedSceneRevision = null,
         Guid? objectId = null, Guid? componentId = null, string? member = null, string? jsonValue = null)

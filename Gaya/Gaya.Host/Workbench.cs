@@ -68,6 +68,8 @@ public sealed partial class Workbench : IPanelAccessor, IDisposable
         }
 
         RegisterLayoutCommands();
+        RegisterMaximizeCommand();
+        (app.Services.GetService(typeof(IShellHost)) as ShellHost)?.Bind(this);
         SubscribeDocuments();
     }
 
@@ -244,6 +246,8 @@ public sealed partial class Workbench : IPanelAccessor, IDisposable
         {
             frameDocument = app.Documents.Active;
             frameSlot = activeSlot;
+            ClearMaximizedIfGone();
+            frameMaximized = maximized;
         }
 
         rendering = true;
@@ -291,9 +295,7 @@ public sealed partial class Workbench : IPanelAccessor, IDisposable
                 }
                 else
                 {
-                    var guarded = SnapshotGuarded(gui);
-                    gui.DockSpace(frameSlot.Layout, PanelInfo, RenderPanel, RenderTabStripActions);
-                    ReviewClosed(gui, guarded);
+                    DrawDock(gui);
                 }
             }
 

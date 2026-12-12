@@ -433,7 +433,7 @@ static class StudioCommands
     /// </summary>
     static void TogglePlay(IServiceProvider services)
     {
-        FocusGamePanel(services);
+        FocusGamePanel(services, starting: !PlayActive(services));
         if (services.GetService<StudioPlayProcessSession>() is { } processPlay)
         {
             if (processPlay.IsActive)
@@ -454,11 +454,13 @@ static class StudioCommands
 
         if (!SaveBefore(services, "play"))
         {
+            services.GetRequiredService<GamePlayFocus>().Stopped();
             return;
         }
 
         if (!playMode.Start())
         {
+            services.GetRequiredService<GamePlayFocus>().Stopped();
             services.GetRequiredService<ILogger>().LogWarning("Cannot play: open a scene first");
         }
     }
@@ -477,7 +479,7 @@ static class StudioCommands
             return;
         }
 
-        FocusGamePanel(services);
+        FocusGamePanel(services, starting: true);
         if (processPlay is not null)
         {
             StartProcessPlay(services, processPlay);
@@ -485,6 +487,7 @@ static class StudioCommands
         }
         if (!playMode.Start())
         {
+            services.GetRequiredService<GamePlayFocus>().Stopped();
             services.GetRequiredService<ILogger>().LogWarning("Cannot play the startup scene");
         }
     }
@@ -517,11 +520,8 @@ static class StudioCommands
     static bool SaveBefore(IServiceProvider services, string action) =>
         services.GetRequiredService<UnsavedWork>().SaveBefore(action);
 
-    static void FocusGamePanel(IServiceProvider services)
-    {
-        services.GetRequiredService<IShellHost>().ShowPanel(GayaPlugin.GamePanelId);
-        services.GetRequiredService<IFocusTracker>().Focus(GayaPlugin.GamePanelId);
-    }
+    static void FocusGamePanel(IServiceProvider services, bool starting) =>
+        services.GetRequiredService<GamePlayFocus>().Focus(starting);
 
     static void TogglePause(IServiceProvider services)
     {

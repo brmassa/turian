@@ -262,6 +262,16 @@ public interface IShellHost
 
     /// <summary>Opens the command palette, or closes it when it is already open.</summary>
     void ToggleCommandPalette();
+
+    /// <summary>The panel that fills the whole dock space, or null when the normal layout shows.</summary>
+    string? MaximizedPanelId { get; }
+
+    /// <summary>
+    /// Maximizes a panel (shown first, as with <see cref="ShowPanel"/>), or restores the normal layout when null. An
+    /// unknown panel id, or one the active document's layout does not allow, leaves the layout as it is.
+    /// </summary>
+    /// <param name="panelId">The panel to maximize, or null to restore.</param>
+    void SetMaximizedPanel(string? panelId);
 }
 
 /// <summary>Where a chrome contribution is drawn: fixed strips the dock space never covers.</summary>

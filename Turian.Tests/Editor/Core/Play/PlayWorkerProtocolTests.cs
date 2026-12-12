@@ -100,6 +100,32 @@ public sealed class PlayWorkerProtocolTests
         Assert.Equal(valid, PlayWorkerProtocol.TryReadDimensions(width, height, out _, out _));
     }
 
+    /// <summary>The safe-area control parses four integers, clamps negatives and ignores anything else.</summary>
+    [Theory]
+    [InlineData("0,141,0,102", true, 0, 141, 0, 102)]
+    [InlineData("-5,10,-1,3", true, 0, 10, 0, 3)]
+    [InlineData("1,2,3", false, 0, 0, 0, 0)]
+    [InlineData("1,2,3,4,5", false, 0, 0, 0, 0)]
+    [InlineData("a,2,3,4", false, 0, 0, 0, 0)]
+    [InlineData("1.5,2,3,4", false, 0, 0, 0, 0)]
+    [InlineData("", false, 0, 0, 0, 0)]
+    [InlineData(null, false, 0, 0, 0, 0)]
+    public void SafeAreaControlParsesDefensively(string? value, bool valid, int left, int top, int right, int bottom)
+    {
+        Assert.Equal(valid, PlayWorkerProtocol.TryReadSafeArea(value, out var insets));
+        Assert.Equal(new SafeAreaInsets(left, top, right, bottom), insets);
+    }
+
+    /// <summary>The text a safe-area control carries parses back to the same insets.</summary>
+    [Fact]
+    public void SafeAreaFormatRoundTrips()
+    {
+        var insets = new SafeAreaInsets(1, 2, 3, 4);
+
+        Assert.True(PlayWorkerProtocol.TryReadSafeArea(PlayWorkerProtocol.FormatSafeArea(insets), out var parsed));
+        Assert.Equal(insets, parsed);
+    }
+
     /// <summary>A runtime snapshot larger than the control limit is accepted up to the frame limit.</summary>
     [Fact]
     public async Task RuntimeSnapshotLargerThanControlLimitRoundTrips()

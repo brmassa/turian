@@ -59,6 +59,40 @@ public static class PlayWorkerProtocol
         return IsValidDimensions(width, height);
     }
 
+    /// <summary>Writes safe-area insets as the "l,t,r,b" text a "safe-area" control carries.</summary>
+    /// <param name="insets">The insets in pixels.</param>
+    /// <returns>Four comma-separated integers.</returns>
+    public static string FormatSafeArea(SafeAreaInsets insets) =>
+        string.Create(CultureInfo.InvariantCulture, $"{insets.Left},{insets.Top},{insets.Right},{insets.Bottom}");
+
+    /// <summary>Reads a "safe-area" control's "l,t,r,b" text; negative values clamp to zero.</summary>
+    /// <param name="value">The control's text value.</param>
+    /// <param name="insets">The parsed insets, or default.</param>
+    /// <returns>True when the text holds exactly four integers.</returns>
+    public static bool TryReadSafeArea(string? value, out SafeAreaInsets insets)
+    {
+        insets = default;
+        var parts = value?.Split(',');
+        if (parts is not { Length: 4 })
+        {
+            return false;
+        }
+
+        Span<int> numbers = stackalloc int[4];
+        for (var i = 0; i < 4; i++)
+        {
+            if (!int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+            {
+                return false;
+            }
+
+            numbers[i] = Math.Max(number, 0);
+        }
+
+        insets = new SafeAreaInsets(numbers[0], numbers[1], numbers[2], numbers[3]);
+        return true;
+    }
+
     /// <summary>Reads one length-prefixed JSON control message.</summary>
     public static async Task<byte[]> ReadControlAsync(Stream stream, CancellationToken cancellationToken = default)
     {

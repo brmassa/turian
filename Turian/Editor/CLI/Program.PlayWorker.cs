@@ -85,6 +85,8 @@ public static partial class Program
             }
 
             var capture = CreateWorkerCapture(project, play, width, height);
+            var safeArea = play.Services?.GetService<SafeAreaService>();
+            safeArea?.SetScreen(new Int2((int)width, (int)height));
             var frames = Channel.CreateBounded<WorkerFrame>(new BoundedChannelOptions(1)
             {
                 FullMode = BoundedChannelFullMode.DropOldest,
@@ -141,6 +143,13 @@ public static partial class Program
                                     height = resizedHeight;
                                     capture = CreateWorkerCapture(project, play, width, height);
                                     renderOnce = true;
+                                    safeArea?.SetScreen(new Int2((int)width, (int)height));
+                                }
+                                break;
+                            case "safe-area":
+                                if (PlayWorkerProtocol.TryReadSafeArea(control.JsonValue, out var insets))
+                                {
+                                    safeArea?.SetInsets(insets);
                                 }
                                 break;
                             case "resume": play.Resume(); break;
@@ -286,7 +295,8 @@ public static partial class Program
                 if (message.Version != PlayWorkerProtocol.Version || message.SessionId != session ||
                     message.Generation != generation || message.ProjectRevision != revision ||
                     message.Sequence <= previousSequence || message.Kind is not ("start" or "pause" or "resume" or "step"
-                        or "stop" or "release-all" or "input" or "runtime-snapshot" or "runtime-edit" or "resize"))
+                        or "stop" or "release-all" or "input" or "runtime-snapshot" or "runtime-edit" or "resize"
+                        or "safe-area"))
                 {
                     throw new InvalidDataException("Invalid Play worker control message.");
                 }

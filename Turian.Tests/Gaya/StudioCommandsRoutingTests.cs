@@ -29,6 +29,7 @@ public sealed class StudioCommandsRoutingTests : IDisposable
             .AddSingleton(build)
             .AddSingleton(shell)
             .AddSingleton(Substitute.For<IFocusTracker>())
+            .AddSingleton(sp => new GamePlayFocus(shell, sp.GetRequiredService<IFocusTracker>(), new GameViewSettings()))
             .AddSingleton(sp => new PlayModeService(playHost, database, sp, NullLogger.Instance))
             .AddSingleton(sp => new ProjectSession(sp, NullLogger.Instance))
             .AddSingleton(database)

@@ -21,6 +21,36 @@
             "state": "translated"
         },
         {
+            "key": "16:10",
+            "source": "16:10",
+            "translation": "16:10",
+            "state": "translated"
+        },
+        {
+            "key": "16:9",
+            "source": "16:9",
+            "translation": "16:9",
+            "state": "translated"
+        },
+        {
+            "key": "21:9",
+            "source": "21:9",
+            "translation": "21:9",
+            "state": "translated"
+        },
+        {
+            "key": "4:3",
+            "source": "4:3",
+            "translation": "4:3",
+            "state": "translated"
+        },
+        {
+            "key": "4K UHD (3840x2160)",
+            "source": "4K UHD (3840x2160)",
+            "translation": "4K UHD (3840x2160)",
+            "state": "translated"
+        },
+        {
             "key": "A contributed document could not be saved",
             "source": "A contributed document could not be saved",
             "translation": "无法保存扩展文档",
@@ -2412,6 +2442,18 @@
             "state": "translated"
         },
         {
+            "key": "Fit",
+            "source": "Fit",
+            "translation": "适应",
+            "state": "translated"
+        },
+        {
+            "key": "Fit to Screen",
+            "source": "Fit to Screen",
+            "translation": "适应屏幕",
+            "state": "translated"
+        },
+        {
             "key": "Folder",
             "source": "Folder",
             "translation": "文件夹",
@@ -2448,9 +2490,27 @@
             "state": "translated"
         },
         {
+            "key": "Free Aspect",
+            "source": "Free Aspect",
+            "translation": "自由比例",
+            "state": "translated"
+        },
+        {
+            "key": "Full HD (1920x1080)",
+            "source": "Full HD (1920x1080)",
+            "translation": "Full HD (1920x1080)",
+            "state": "translated"
+        },
+        {
             "key": "Game",
             "source": "Game",
             "translation": "游戏",
+            "state": "translated"
+        },
+        {
+            "key": "Game View",
+            "source": "Game View",
+            "translation": "游戏视图",
             "state": "translated"
         },
         {
@@ -2532,9 +2592,21 @@
             "state": "translated"
         },
         {
+            "key": "HD (1280x720)",
+            "source": "HD (1280x720)",
+            "translation": "HD (1280x720)",
+            "state": "translated"
+        },
+        {
             "key": "Half Extent",
             "source": "Half Extent",
             "translation": "半范围",
+            "state": "translated"
+        },
+        {
+            "key": "Handheld PC 16:10 (800x1280 portrait)",
+            "source": "Handheld PC 16:10 (800x1280 portrait)",
+            "translation": "掌上电脑 16:10（800x1280 竖屏）",
             "state": "translated"
         },
         {
@@ -3060,6 +3132,12 @@
             "key": "Matrix",
             "source": "Matrix",
             "translation": "矩阵",
+            "state": "translated"
+        },
+        {
+            "key": "Maximize Panel",
+            "source": "Maximize Panel",
+            "translation": "最大化面板",
             "state": "translated"
         },
         {
@@ -3597,6 +3675,12 @@
             "state": "translated"
         },
         {
+            "key": "Overlays",
+            "source": "Overlays",
+            "translation": "叠加层",
+            "state": "translated"
+        },
+        {
             "key": "Overridden in",
             "source": "Overridden in",
             "translation": "已在此处覆盖",
@@ -3755,6 +3839,24 @@
             "state": "translated"
         },
         {
+            "key": "Phone, compact (750x1334)",
+            "source": "Phone, compact (750x1334)",
+            "translation": "手机，紧凑型（750x1334）",
+            "state": "translated"
+        },
+        {
+            "key": "Phone, notch (1170x2532)",
+            "source": "Phone, notch (1170x2532)",
+            "translation": "手机，刘海屏（1170x2532）",
+            "state": "translated"
+        },
+        {
+            "key": "Phone, punch-hole (1080x2400)",
+            "source": "Phone, punch-hole (1080x2400)",
+            "translation": "手机，挖孔屏（1080x2400）",
+            "state": "translated"
+        },
+        {
             "key": "Pivot",
             "source": "Pivot",
             "translation": "枢轴",
@@ -3793,9 +3895,33 @@
             "state": "translated"
         },
         {
+            "key": "Play Focused",
+            "source": "Play Focused",
+            "translation": "聚焦运行",
+            "state": "translated"
+        },
+        {
+            "key": "Play Maximized",
+            "source": "Play Maximized",
+            "translation": "最大化运行",
+            "state": "translated"
+        },
+        {
+            "key": "Play Mode",
+            "source": "Play Mode",
+            "translation": "运行模式",
+            "state": "translated"
+        },
+        {
             "key": "Play Startup Scene",
             "source": "Play Startup Scene",
             "translation": "播放启动场景",
+            "state": "translated"
+        },
+        {
+            "key": "Play Unfocused",
+            "source": "Play Unfocused",
+            "translation": "不聚焦运行",
             "state": "translated"
         },
         {
@@ -3965,6 +4091,12 @@
             "state": "unsupported"
         },
         {
+            "key": "Preset",
+            "source": "Preset",
+            "translation": "预设",
+            "state": "translated"
+        },
+        {
             "key": "Press a key…",
             "source": "Press a key…",
             "translation": "请按任意键…",
@@ -4040,6 +4172,12 @@
             "key": "Project: {Message}",
             "source": "Project: {Message}",
             "translation": "项目：{Message}",
+            "state": "translated"
+        },
+        {
+            "key": "QHD (2560x1440)",
+            "source": "QHD (2560x1440)",
+            "translation": "QHD (2560x1440)",
             "state": "translated"
         },
         {
@@ -4501,6 +4639,12 @@
             "key": "Rotate Tool",
             "source": "Rotate Tool",
             "translation": "旋转工具",
+            "state": "translated"
+        },
+        {
+            "key": "Rotated",
+            "source": "Rotated",
+            "translation": "已旋转",
             "state": "translated"
         },
         {
@@ -5018,6 +5162,12 @@
             "state": "translated"
         },
         {
+            "key": "Show Device Frame",
+            "source": "Show Device Frame",
+            "translation": "显示设备边框",
+            "state": "translated"
+        },
+        {
             "key": "Show Engine Logs",
             "source": "Show Engine Logs",
             "translation": "显示引擎日志",
@@ -5045,6 +5195,12 @@
             "key": "Show Plane Axes",
             "source": "Show Plane Axes",
             "translation": "显示平面坐标轴",
+            "state": "translated"
+        },
+        {
+            "key": "Show Safe Area",
+            "source": "Show Safe Area",
+            "translation": "显示安全区域",
             "state": "translated"
         },
         {
@@ -5345,6 +5501,12 @@
             "state": "translated"
         },
         {
+            "key": "Swap landscape and portrait",
+            "source": "Swap landscape and portrait",
+            "translation": "切换横屏与竖屏",
+            "state": "translated"
+        },
+        {
             "key": "Switch Profile",
             "source": "Switch Profile",
             "translation": "切换配置",
@@ -5372,6 +5534,18 @@
             "key": "System default program",
             "source": "System default program",
             "translation": "系统默认程序",
+            "state": "translated"
+        },
+        {
+            "key": "Tablet (1640x2360)",
+            "source": "Tablet (1640x2360)",
+            "translation": "平板电脑（1640x2360）",
+            "state": "translated"
+        },
+        {
+            "key": "Tablet 4:3 (1536x2048)",
+            "source": "Tablet 4:3 (1536x2048)",
+            "translation": "平板电脑 4:3（1536x2048）",
             "state": "translated"
         },
         {
@@ -5444,6 +5618,12 @@
             "key": "Texture cache: {Megabytes} MiB across {Count} baked textures",
             "source": "Texture cache: {Megabytes} MiB across {Count} baked textures",
             "translation": "纹理缓存：{Count} 个烘焙纹理共 {Megabytes} MiB",
+            "state": "translated"
+        },
+        {
+            "key": "The Game panel's resolution, device preview and Play behavior.",
+            "source": "The Game panel's resolution, device preview and Play behavior.",
+            "translation": "游戏面板的分辨率、设备预览和运行行为。",
             "state": "translated"
         },
         {
@@ -6157,6 +6337,12 @@
             "state": "translated"
         },
         {
+            "key": "View: Toggle Maximize Panel",
+            "source": "View: Toggle Maximize Panel",
+            "translation": "视图：切换最大化面板",
+            "state": "translated"
+        },
+        {
             "key": "Visible",
             "source": "Visible",
             "translation": "可见",
@@ -6184,6 +6370,12 @@
             "key": "Vulkan validation: {Message}",
             "source": "Vulkan validation: {Message}",
             "translation": "Vulkan 验证：{Message}",
+            "state": "translated"
+        },
+        {
+            "key": "WXGA (1366x768)",
+            "source": "WXGA (1366x768)",
+            "translation": "WXGA (1366x768)",
             "state": "translated"
         },
         {

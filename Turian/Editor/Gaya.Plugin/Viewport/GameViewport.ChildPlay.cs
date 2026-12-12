@@ -26,11 +26,7 @@ sealed partial class GameViewport
             session.InputLatency.Drawn(latest.AppliedInputSequence);
         }
 
-        var rect = gui.CurrentNode.Rect;
-        if (frame is not null)
-        {
-            gui.DrawImage(frame, rect);
-        }
+        DrawTarget(gui, gui.CurrentNode.Rect);
 
         var age = Stopwatch.GetElapsedTime(lastChildFrameReceived);
         if (session.State == PlayState.Paused)
@@ -56,10 +52,10 @@ sealed partial class GameViewport
         }
     }
 
-    /// <summary>Asks the child to render at the panel's pixel size whenever that size changes during a session.</summary>
-    void SyncChildSize(StudioPlayProcessSession session, Rect rect)
+    /// <summary>Asks the child to render at the target's render size whenever that size changes during a session.</summary>
+    void SyncChildSize(StudioPlayProcessSession session, Int2 renderSize)
     {
-        var size = PixelSize(rect);
+        var size = (Width: (uint)renderSize.X, Height: (uint)renderSize.Y);
         if (!session.IsReady || childSize == size)
         {
             return;
@@ -68,10 +64,6 @@ sealed partial class GameViewport
         childSize = size;
         _ = session.ResizeAsync(size.Width, size.Height);
     }
-
-    /// <summary>The panel's size in whole pixels, the size the in-process renderer and the child both draw at.</summary>
-    static (uint Width, uint Height) PixelSize(Rect rect) =>
-        ((uint)Math.Max(1f, rect.W), (uint)Math.Max(1f, rect.H));
 
     void DiffProcessButtons(IInputHandler input, bool active, IPlayInputSink sink)
     {

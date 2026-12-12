@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Added: game view resolution and options #176
 - Added: Japanese and Chinese translations
 - Added: Int and Short versions for Vector2 and Vector3
 - Added: Studio survives crashing scripts

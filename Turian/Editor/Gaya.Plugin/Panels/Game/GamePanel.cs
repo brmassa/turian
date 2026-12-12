@@ -5,8 +5,9 @@ namespace Gaya.Plugin.Turian;
 /// started from this tab. Another tab's Game panel only names the tab the game plays in. All rendering lives in
 /// <see cref="GameViewport"/>; the panel is the dock tab around it.
 /// </summary>
-sealed class GamePanel(GameViewport viewport, IDocument document, PlayingDocument playing, PlayModeService playMode,
-    StudioLocalization localization) : IPanel, ISuspendablePanel, IDisposable
+sealed partial class GamePanel(GameViewport viewport, IDocument document, PlayingDocument playing,
+    PlayModeService playMode, StudioLocalization localization, GameViewSettings? settings = null)
+    : IPanel, ISuspendablePanel, IDisposable
 {
     bool suspendDeferred;
     bool watching;
@@ -17,27 +18,6 @@ sealed class GamePanel(GameViewport viewport, IDocument document, PlayingDocumen
         : null;
 
     /// <inheritdoc />
-    public void RenderHeader(Gui gui, PanelHeaderContext context)
-    {
-        var theme = ThemeTokens.Current;
-        using (gui.Node(theme.Scale(48), -1, $"{context.PanelId}/stats").ExpandHeight().BlockInput()
-                   .AlignContentX(0.5f).AlignContentY(0.5f).Enter())
-        {
-            var interactable = gui.GetInteractable();
-            if (gui.Pass == Pass.Pass2Render && interactable.OnHover())
-            {
-                gui.DrawBackgroundRect(theme.Hover);
-            }
-
-            gui.DrawText(localization.T("Stats"), theme.Text(11), viewport.ShowStatistics ? theme.Accent : theme.InkDim);
-            if (gui.Pass == Pass.Pass2Render && interactable.OnClick())
-            {
-                viewport.ShowStatistics = !viewport.ShowStatistics;
-            }
-        }
-    }
-
-    /// <inheritdoc />
     public void Render(Gui gui)
     {
         ArgumentNullException.ThrowIfNull(gui);
@@ -45,6 +25,7 @@ sealed class GamePanel(GameViewport viewport, IDocument document, PlayingDocumen
         suspendDeferred = false;
         using (gui.Node().Expand().Enter())
         {
+            gui.ClipContent();
             if (PlaceholderText is { } text)
             {
                 using (gui.Node(-1, -1, "game/playingElsewhere").Expand().AlignContentX(0.5f).AlignContentY(0.5f).Enter())

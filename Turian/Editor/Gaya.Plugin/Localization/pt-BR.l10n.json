@@ -19,6 +19,31 @@
             "translation": "({0})"
         },
         {
+            "key": "16:10",
+            "source": "16:10",
+            "translation": "16:10"
+        },
+        {
+            "key": "16:9",
+            "source": "16:9",
+            "translation": "16:9"
+        },
+        {
+            "key": "21:9",
+            "source": "21:9",
+            "translation": "21:9"
+        },
+        {
+            "key": "4:3",
+            "source": "4:3",
+            "translation": "4:3"
+        },
+        {
+            "key": "4K UHD (3840x2160)",
+            "source": "4K UHD (3840x2160)",
+            "translation": "4K UHD (3840x2160)"
+        },
+        {
             "key": "A contributed document could not be saved",
             "source": "A contributed document could not be saved",
             "translation": "Não foi possível salvar um documento fornecido por um plugin"
@@ -2087,6 +2112,16 @@
             "translation": "Encontre temas para instalar como bricks."
         },
         {
+            "key": "Fit",
+            "source": "Fit",
+            "translation": "Ajustar"
+        },
+        {
+            "key": "Fit to Screen",
+            "source": "Fit to Screen",
+            "translation": "Ajustar à tela"
+        },
+        {
             "key": "Folder",
             "source": "Folder",
             "translation": "Pasta"
@@ -2117,9 +2152,24 @@
             "translation": "Enquadrar seleção"
         },
         {
+            "key": "Free Aspect",
+            "source": "Free Aspect",
+            "translation": "Proporção livre"
+        },
+        {
+            "key": "Full HD (1920x1080)",
+            "source": "Full HD (1920x1080)",
+            "translation": "Full HD (1920x1080)"
+        },
+        {
             "key": "Game",
             "source": "Game",
             "translation": "Jogo"
+        },
+        {
+            "key": "Game View",
+            "source": "Game View",
+            "translation": "Visão de jogo"
         },
         {
             "key": "Game rendering failed — see the log.",
@@ -2188,9 +2238,19 @@
             "translation": "Grupo"
         },
         {
+            "key": "HD (1280x720)",
+            "source": "HD (1280x720)",
+            "translation": "HD (1280x720)"
+        },
+        {
             "key": "Half Extent",
             "source": "Half Extent",
             "translation": "Semiextensão"
+        },
+        {
+            "key": "Handheld PC 16:10 (800x1280 portrait)",
+            "source": "Handheld PC 16:10 (800x1280 portrait)",
+            "translation": "PC portátil 16:10 (800x1280 retrato)"
         },
         {
             "key": "Help",
@@ -2648,6 +2708,11 @@
             "key": "Matrix",
             "source": "Matrix",
             "translation": "Matrix"
+        },
+        {
+            "key": "Maximize Panel",
+            "source": "Maximize Panel",
+            "translation": "Maximizar painel"
         },
         {
             "key": "Maximum editor frames per second. Set to 0 for uncapped rendering.",
@@ -3108,6 +3173,11 @@
             "translation": "Saída: {Path} não é um arquivo de código, não é possível ir para a linha {Line}"
         },
         {
+            "key": "Overlays",
+            "source": "Overlays",
+            "translation": "Sobreposições"
+        },
+        {
             "key": "Overridden in",
             "source": "Overridden in",
             "translation": "Substituído em",
@@ -3244,6 +3314,21 @@
             "translation": "Espaço de trabalho pessoal"
         },
         {
+            "key": "Phone, compact (750x1334)",
+            "source": "Phone, compact (750x1334)",
+            "translation": "Celular compacto (750x1334)"
+        },
+        {
+            "key": "Phone, notch (1170x2532)",
+            "source": "Phone, notch (1170x2532)",
+            "translation": "Celular com entalhe (1170x2532)"
+        },
+        {
+            "key": "Phone, punch-hole (1080x2400)",
+            "source": "Phone, punch-hole (1080x2400)",
+            "translation": "Celular com furo na tela (1080x2400)"
+        },
+        {
             "key": "Pivot",
             "source": "Pivot",
             "translation": "Pivô",
@@ -3279,9 +3364,29 @@
             "translation": "Executar"
         },
         {
+            "key": "Play Focused",
+            "source": "Play Focused",
+            "translation": "Executar em foco"
+        },
+        {
+            "key": "Play Maximized",
+            "source": "Play Maximized",
+            "translation": "Executar maximizado"
+        },
+        {
+            "key": "Play Mode",
+            "source": "Play Mode",
+            "translation": "Modo de execução"
+        },
+        {
             "key": "Play Startup Scene",
             "source": "Play Startup Scene",
             "translation": "Executar cena inicial"
+        },
+        {
+            "key": "Play Unfocused",
+            "source": "Play Unfocused",
+            "translation": "Executar sem foco"
         },
         {
             "key": "Play build failed.\nSTDOUT:\n{Out}\nSTDERR:\n{Err}",
@@ -3429,6 +3534,11 @@
             "state": "unsupported"
         },
         {
+            "key": "Preset",
+            "source": "Preset",
+            "translation": "Predefinição"
+        },
+        {
             "key": "Press a key…",
             "source": "Press a key…",
             "translation": "Pressione uma tecla…"
@@ -3492,6 +3602,11 @@
             "key": "Project: {Message}",
             "source": "Project: {Message}",
             "translation": "Projeto: {Message}"
+        },
+        {
+            "key": "QHD (2560x1440)",
+            "source": "QHD (2560x1440)",
+            "translation": "QHD (2560x1440)"
         },
         {
             "key": "Queued",
@@ -3890,6 +4005,11 @@
             "key": "Rotate Tool",
             "source": "Rotate Tool",
             "translation": "Ferramenta Girar"
+        },
+        {
+            "key": "Rotated",
+            "source": "Rotated",
+            "translation": "Rotacionado"
         },
         {
             "key": "Rotation Snap",
@@ -4333,6 +4453,11 @@
             "translation": "Atalhos: {Sequence}, associado a {CommandId}, não é uma sequência de teclas"
         },
         {
+            "key": "Show Device Frame",
+            "source": "Show Device Frame",
+            "translation": "Mostrar moldura do dispositivo"
+        },
+        {
             "key": "Show Engine Logs",
             "source": "Show Engine Logs",
             "translation": "Mostrar logs do motor"
@@ -4356,6 +4481,11 @@
             "key": "Show Plane Axes",
             "source": "Show Plane Axes",
             "translation": "Mostrar eixos do plano"
+        },
+        {
+            "key": "Show Safe Area",
+            "source": "Show Safe Area",
+            "translation": "Mostrar área segura"
         },
         {
             "key": "Show Timestamp",
@@ -4613,6 +4743,11 @@
             "translation": "Trocar brick {0}"
         },
         {
+            "key": "Swap landscape and portrait",
+            "source": "Swap landscape and portrait",
+            "translation": "Alternar entre paisagem e retrato"
+        },
+        {
             "key": "Switch Profile",
             "source": "Switch Profile",
             "translation": "Trocar perfil"
@@ -4637,6 +4772,16 @@
             "key": "System default program",
             "source": "System default program",
             "translation": "Programa padrão do sistema"
+        },
+        {
+            "key": "Tablet (1640x2360)",
+            "source": "Tablet (1640x2360)",
+            "translation": "Tablet (1640x2360)"
+        },
+        {
+            "key": "Tablet 4:3 (1536x2048)",
+            "source": "Tablet 4:3 (1536x2048)",
+            "translation": "Tablet 4:3 (1536x2048)"
         },
         {
             "key": "Tag",
@@ -4697,6 +4842,11 @@
             "key": "Texture cache: {Megabytes} MiB across {Count} baked textures",
             "source": "Texture cache: {Megabytes} MiB across {Count} baked textures",
             "translation": "Cache de texturas: {Megabytes} MiB em {Count, plural, one {# textura processada por bake} other {# texturas processadas por bake}}"
+        },
+        {
+            "key": "The Game panel's resolution, device preview and Play behavior.",
+            "source": "The Game panel's resolution, device preview and Play behavior.",
+            "translation": "Resolução do painel Jogo, pré-visualização de dispositivos e comportamento ao executar."
         },
         {
             "key": "The Inspector could not read {Property}",
@@ -5308,6 +5458,11 @@
             "translation": "Exibir: Redefinir layout"
         },
         {
+            "key": "View: Toggle Maximize Panel",
+            "source": "View: Toggle Maximize Panel",
+            "translation": "Exibir: Alternar painel maximizado"
+        },
+        {
             "key": "Visible",
             "source": "Visible",
             "translation": "Visível"
@@ -5331,6 +5486,11 @@
             "key": "Vulkan validation: {Message}",
             "source": "Vulkan validation: {Message}",
             "translation": "Validação do Vulkan: {Message}"
+        },
+        {
+            "key": "WXGA (1366x768)",
+            "source": "WXGA (1366x768)",
+            "translation": "WXGA (1366x768)"
         },
         {
             "key": "Waiting",

@@ -67,12 +67,15 @@ sealed partial class GameViewport : IDisposable
     /// <param name="pickers">Lets editor bricks handle a click while nothing plays; null means none.</param>
     /// <param name="processPlay">Optional opt-in child process that supplies frames and receives input.</param>
     /// <param name="localization">Translates the viewport's messages; null means English.</param>
+    /// <param name="gameView">The resolution and device preset to show; null means the free panel size.</param>
     public GameViewport(
         Vulkan vulkan, AssetDatabase assets, SceneTreeController sceneTree, PlayModeService playMode, ILogger log,
         EditorCameraSettings? cameraSettings = null, IPlayFrameProfiler? frameProfiler = null,
         GameKeyboardInput? keyboard = null, ViewportPickerCatalog? pickers = null,
-        StudioPlayProcessSession? processPlay = null, StudioLocalization? localization = null)
+        StudioPlayProcessSession? processPlay = null, StudioLocalization? localization = null,
+        GameViewSettings? gameView = null)
     {
+        this.gameView = gameView;
         text = localization ?? new StudioLocalization();
         this.pickers = pickers;
         this.vulkan = vulkan;
@@ -191,7 +194,7 @@ sealed partial class GameViewport : IDisposable
                 lastChildMouse = null;
                 childSize = null;
             }
-            SyncChildSize(processPlay, gui.CurrentNode.Rect);
+            UpdateTarget(gui);
             if (processPlay.IsReady && processPlay.State == PlayState.Playing
                 && processPlay.FrameAge < TimeSpan.FromMilliseconds(500))
             {
@@ -206,6 +209,7 @@ sealed partial class GameViewport : IDisposable
             RenderChildFrame(gui);
             return;
         }
+        UpdateTarget(gui);
         if (!PrepareFrame(gui))
         {
             return;
@@ -252,10 +256,7 @@ sealed partial class GameViewport : IDisposable
             frame?.Dispose();
             frame = Snapshot(pixels, service.Width, service.Height);
         }
-        if (frame is not null)
-        {
-            gui.DrawImage(frame, rect);
-        }
+        DrawTarget(gui, rect);
     }
 
     void RenderGameFrame(Node root, ICamera camera, double interval)
@@ -283,13 +284,7 @@ sealed partial class GameViewport : IDisposable
             gui.DrawText(text.T(failure), ThemeTokens.Current.Text(12), ThemeTokens.Current.Error, centerInRect: false);
             return false;
         }
-        var (width, height) = PixelSize(gui.CurrentNode.Rect);
-        if (!EnsureService(width, height))
-        {
-            return false;
-        }
-
-        return true;
+        return EnsureService((uint)viewFrame.RenderSize.X, (uint)viewFrame.RenderSize.Y);
     }
 
     void ResizeCamera(ICamera camera)
@@ -382,14 +377,11 @@ sealed partial class GameViewport : IDisposable
     {
         if (processPlay?.IsActive == true)
         {
-            var active = gui.GetInteractable().OnHover();
+            var over = TryPointer(gui, rect, out var position);
+            var active = over && gui.GetInteractable().OnHover();
             var sink = new ProcessPlayInputSink(processPlay);
             if (active)
             {
-                var scaleX = frame is null ? 1f : frame.Width / Math.Max(1f, rect.W);
-                var scaleY = frame is null ? 1f : frame.Height / Math.Max(1f, rect.H);
-                var position = new Vector2((gui.Input.MousePosition.X - rect.X) * scaleX,
-                    (gui.Input.MousePosition.Y - rect.Y) * scaleY);
                 if (lastChildMouse is not { } last || Vector2.DistanceSquared(last, position) > ChildMouseMoveThreshold)
                 {
                     sink.MouseMove(position);
@@ -415,11 +407,12 @@ sealed partial class GameViewport : IDisposable
         }
 
         var input = gui.Input;
-        var hovered = gui.GetInteractable().OnHover();
+        var inside = TryPointer(gui, rect, out var render);
+        var hovered = inside && gui.GetInteractable().OnHover();
 
         if (hovered)
         {
-            playMode.Input.PushMouseMove(new Vector2(input.MousePosition.X - rect.X, input.MousePosition.Y - rect.Y));
+            playMode.Input.PushMouseMove(render);
             if (input.MouseWheelDelta != 0f)
             {
                 playMode.Input.PushMouseScroll(input.MouseWheelDelta);
@@ -442,8 +435,8 @@ sealed partial class GameViewport : IDisposable
 
         var input = gui.Input;
         var interactable = gui.GetInteractable();
-        var phase = pickGesture.Update(button => button == ViewportButton.Left && interactable.OnHold());
-        var local = new Vector2(input.MousePosition.X - rect.X, input.MousePosition.Y - rect.Y);
+        var inside = TryPointer(gui, rect, out var local);
+        var phase = pickGesture.Update(button => button == ViewportButton.Left && inside && interactable.OnHold());
         if (phase == ViewportGesturePhase.Pressed)
         {
             pickPress = local;
@@ -452,7 +445,7 @@ sealed partial class GameViewport : IDisposable
         else if (phase == ViewportGesturePhase.Released && pickGesture.Released == ViewportButton.Left
                  && ViewportSelectionInput.IsClick(pickPress, local))
         {
-            pickers.TryPick(new ViewportPick(root, local, new Vector2(service.Width, service.Height),
+            pickers.TryPick(new ViewportPick(root, local, new Vector2(viewFrame.RenderSize.X, viewFrame.RenderSize.Y),
                 ViewportPickSource.Game, pickAdditive, pickToggle, uiPresenter));
         }
     }

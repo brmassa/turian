@@ -249,6 +249,18 @@ public sealed class ShellHost : IShellHost
 
     /// <inheritdoc />
     public void ToggleCommandPalette() => CommandPaletteRequested?.Invoke();
+
+    Workbench? workbench;
+
+    /// <summary>Points the maximize members at the workbench that owns the dock layout.</summary>
+    /// <param name="target">The workbench to delegate to.</param>
+    public void Bind(Workbench target) => workbench = target;
+
+    /// <inheritdoc />
+    public string? MaximizedPanelId => workbench?.MaximizedPanelId;
+
+    /// <inheritdoc />
+    public void SetMaximizedPanel(string? panelId) => workbench?.SetMaximizedPanel(panelId);
 }
 
 /// <summary>

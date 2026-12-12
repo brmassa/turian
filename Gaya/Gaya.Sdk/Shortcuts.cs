@@ -457,6 +457,9 @@ public static class ShellCommands
 
     /// <summary>Restores every layout to its default arrangement.</summary>
     public const string ResetAllLayouts = "gaya.shell.resetAllLayouts";
+
+    /// <summary>Maximizes the focused panel to fill the dock space, or restores the layout when it already is.</summary>
+    public const string ToggleMaximizePanel = "gaya.shell.toggleMaximizePanel";
 }
 
 /// <summary>Ids of the panels the workbench itself contributes, before any plugin is configured.</summary>
