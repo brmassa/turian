@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 - Added: game view resolution and options #176
+
+## [5.10.0] - 2026-12-12
+
 - Added: Japanese and Chinese translations
 - Added: Int and Short versions for Vector2 and Vector3
 - Added: Studio survives crashing scripts
@@ -300,7 +303,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - First commit!
 
-[Unreleased]: https://github.com/MASS4ORG/Turian/compare/v5.9.0...HEAD
+[Unreleased]: https://github.com/MASS4ORG/Turian/compare/v5.10.0...HEAD
+[5.10.0]: https://github.com/MASS4ORG/Turian/compare/v5.9.0...v5.10.0
 [5.9.0]: https://github.com/MASS4ORG/Turian/compare/v5.8.0...v5.9.0
 [5.8.0]: https://github.com/MASS4ORG/Turian/compare/v5.7.0...v5.8.0
 [5.7.0]: https://github.com/MASS4ORG/Turian/compare/v5.6.0...v5.7.0
