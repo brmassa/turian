@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Text.Json;
 using System.Threading.Channels;
 using Turian.Editor.Core.Play;
+using TouchPhase = Turian.Engine.Core.TouchPhase;
 
 namespace Gaya.Plugin.Turian;
 
@@ -257,8 +258,20 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
         float? x = null, float? y = null, float? scroll = null) =>
         SendAsync("input", key, down, button, x, y, scroll);
 
+    /// <summary>Sends one finger event at a render-pixel position; the phase is Began, Moved or Ended.</summary>
+    public Task SendTouchAsync(TouchPhase phase, int id, Vector2 position) =>
+        PlayWorkerProtocol.FormatTouchButton(phase) is { } button
+            ? SendAsync("input", button: button, x: position.X, y: position.Y, touchId: id)
+            : Task.CompletedTask;
+
     /// <summary>Asks the child to render at a new pixel size; the worker ignores sizes it cannot capture.</summary>
     public Task ResizeAsync(uint width, uint height) => SendAsync("resize", x: width, y: height);
+
+    /// <summary>
+    /// Asks the child to scale each frame to this size on the GPU before sending it; the game still renders and lays out
+    /// at the full size. Sizes above the render size clamp to it, and invalid sizes are ignored.
+    /// </summary>
+    public Task PresentSizeAsync(uint width, uint height) => SendAsync("present", x: width, y: height);
 
     /// <summary>Tells the child the safe-area insets of the previewed device so the game reads them from its service.</summary>
     public Task SafeAreaAsync(SafeAreaInsets insets) =>
@@ -266,7 +279,8 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
 
     Task SendAsync(string kind, string? key = null, bool? down = null, string? button = null,
         float? x = null, float? y = null, float? scroll = null, long? expectedSceneRevision = null,
-        Guid? objectId = null, Guid? componentId = null, string? member = null, string? jsonValue = null)
+        Guid? objectId = null, Guid? componentId = null, string? member = null, string? jsonValue = null,
+        int? touchId = null)
     {
         // A standby worker has no active session yet, but it must still take the start and stop controls.
         var deliverable = kind is "start" or "stop" ? process is { IsRunning: true } : IsActive;
@@ -278,7 +292,7 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
         {
             var message = new ControlMessage(PlayWorkerProtocol.Version, kind, sessionId, generation, 1,
                 ++controlSequence, key, down, button, x, y, scroll, expectedSceneRevision, objectId, componentId,
-                member, jsonValue);
+                member, jsonValue, touchId);
             if (channel.Writer.TryWrite(message))
             {
                 if (kind == "input")
@@ -490,7 +504,7 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
     sealed record ControlMessage(int Version, string Kind, Guid SessionId, long Generation,
         long ProjectRevision, long Sequence, string? Key, bool? Down, string? Button, float? X, float? Y,
         float? Scroll, long? ExpectedSceneRevision, Guid? ObjectId, Guid? ComponentId, string? Member,
-        string? JsonValue);
+        string? JsonValue, int? TouchId = null);
 }
 
 /// <summary>One validated child frame and its monotonic timing metadata.</summary>

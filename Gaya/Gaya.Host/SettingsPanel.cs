@@ -26,7 +26,6 @@ sealed partial class SettingsPanel(IEditorSettings settings, ILogger log, IShell
     IThemeService themes, ISettingsFieldEditors? fieldEditors = null, Action<string>? browseThemes = null) : IPanel
 {
     const float categoryWidth = 210f;
-    const float editorWidth = 280f;
 
     readonly TreeViewState categories = new();
     readonly Dictionary<string, FormState> forms = [];
@@ -281,12 +280,24 @@ sealed partial class SettingsPanel(IEditorSettings settings, ILogger log, IShell
     {
         var fields = Form(page, gui.Pass).Sections.SelectMany(section => section.BodyFields).ToList();
         var shown = fields.Where(field => MatchesFilter(page, field)).ToList();
+        if (shown.Count == 0)
+        {
+            return;
+        }
 
+        // The label column fits the page's longest translated title, so a longer language never runs into the editors.
+        var labelWidth = Math.Clamp(
+            shown.Max(field => gui.MeasureTextWidth(T(Title(field)), Theme.Text(12))) + Theme.Scale(12f),
+            Theme.Scale(96f), Theme.Scale(260f));
         for (var i = 0; i < shown.Count; i++)
         {
-            Option(gui, page, shown[i], $"settings/{page.Id}/field{i}");
+            Option(gui, page, shown[i], $"settings/{page.Id}/field{i}", labelWidth);
         }
     }
+
+    /// <summary>The title a member is shown under: its setting path, or the form's label.</summary>
+    static string Title(FormField field) =>
+        field.Attribute<EditorSettingAttribute>() is { Path.Length: > 0 } setting ? setting.Path : field.Label;
 
     /// <summary>Why the right-hand side is empty.</summary>
     string EmptyMessage() =>
@@ -296,15 +307,14 @@ sealed partial class SettingsPanel(IEditorSettings settings, ILogger log, IShell
     /// A title and the editor its type asks for, as an Inspector row. A value the selected scope overrides is
     /// marked and offers Revert on right-click; hovering shows the description and where the value comes from.
     /// </summary>
-    void Option(Gui gui, SettingsPageDescriptor page, FormField field, string id)
+    void Option(Gui gui, SettingsPageDescriptor page, FormField field, string id, float labelWidth)
     {
         var source = SourceOf(page, field);
         var modified = source == scope;
-        var setting = field.Attribute<EditorSettingAttribute>();
-        var title = setting is { Path.Length: > 0 } ? setting.Path : field.Label;
-        var description = setting?.Description ?? "";
+        var title = Title(field);
+        var description = field.Attribute<EditorSettingAttribute>()?.Description ?? "";
         var custom = fieldEditors?.Find(page.Id, field.Name);
-        float? rowHeight = custom is null ? null : Theme.Scale(Theme.RowHeight * 8f);
+        float? rowHeight = custom is null ? null : Theme.Scale(Theme.RowHeight * custom.Rows);
 
         using (gui.Node().ExpandWidth().Enter())
         {
@@ -317,7 +327,7 @@ sealed partial class SettingsPanel(IEditorSettings settings, ILogger log, IShell
 
             gui.Tooltip(gui.CurrentNode, $"{(description.Length > 0 ? T(description) + "\n" : "")}{SourceLabel(source)}",
                 maxWidth: 320);
-            SettingsStyle.ApplyFormStyle(gui);
+            SettingsStyle.ApplyFormStyle(gui, labelWidth);
             FormControls.Row(gui, T(title), id, () =>
             {
                 if (custom is not null)

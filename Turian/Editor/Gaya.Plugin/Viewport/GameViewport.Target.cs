@@ -11,6 +11,8 @@ sealed partial class GameViewport
     const float BezelMargin = 6f;
 
     readonly GameViewSettings? gameView;
+    readonly GameViewPresetCatalog? presets;
+    GameDeviceScreenDrawing? screenDrawing;
     GameViewPreset viewPreset = GameViewPresets.Free;
     GameViewFrame viewFrame;
     bool drawsBezel;
@@ -36,11 +38,14 @@ sealed partial class GameViewport
     /// <param name="settings">The Game view settings; null means Free.</param>
     /// <param name="panel">The panel's size in pixels.</param>
     /// <param name="margin">Space kept free around the display for the device bezel.</param>
-    internal static GameViewFrame Fit(GameViewSettings? settings, Vector2 panel, float margin)
+    /// <param name="preset">The selected preset when already looked up; null looks it up among the built-ins.</param>
+    internal static GameViewFrame Fit(GameViewSettings? settings, Vector2 panel, float margin,
+        GameViewPreset? preset = null)
     {
-        var preset = GameViewPresets.Find(settings?.PresetId);
+        preset ??= GameViewPresets.Find(settings?.PresetId);
         float? scale = settings is { FitToScreen: false } ? settings.Scale : null;
-        var frame = GameViewLayout.Compute(panel - new Vector2(2f * margin), preset, settings?.Rotated ?? false, scale);
+        var frame = GameViewLayout.Compute(panel - new Vector2(2f * margin), preset, settings?.Orientation ?? default, scale,
+            settings?.LowPixelDensity ?? false);
         var display = frame.Display;
         return margin > 0f ? frame with { Display = new Rect(display.X + margin, display.Y + margin, display.W, display.H) } : frame;
     }
@@ -49,14 +54,15 @@ sealed partial class GameViewport
     void UpdateTarget(Gui gui)
     {
         var rect = gui.CurrentNode.Rect;
-        viewPreset = GameViewPresets.Find(gameView?.PresetId);
+        viewPreset = presets?.Find(gameView?.PresetId) ?? GameViewPresets.Find(gameView?.PresetId);
         drawsBezel = gameView is { ShowDeviceFrame: true } && viewPreset.Kind == GameViewPresetKind.Device;
         var margin = drawsBezel ? ThemeTokens.Current.Scale(BezelMargin) : 0f;
-        viewFrame = Fit(gameView, new Vector2(rect.W, rect.H), margin);
+        viewFrame = Fit(gameView, new Vector2(rect.W, rect.H), margin, viewPreset);
 
         if (processPlay?.IsActive == true)
         {
             SyncChildSize(processPlay, viewFrame.RenderSize);
+            SyncChildPresent(processPlay);
             SyncChildSafeArea(processPlay);
         }
         else if (playMode.IsActive && playMode.Services?.GetService<SafeAreaService>() is { } safeArea)
@@ -95,17 +101,25 @@ sealed partial class GameViewport
             gui.DrawRect(rect, theme.EditorArea);
         }
 
+        // Render pixels to display pixels: differs from the preset scale when the game renders at low density.
+        var displayScale = display.W / Math.Max(viewFrame.RenderSize.X, 1);
+        var (radius, cutout, cutoutRadius) = GameDeviceScreenDrawing.Geometry(viewFrame, display, drawsBezel);
         if (drawsBezel)
         {
             var margin = theme.Scale(BezelMargin);
-            var radius = viewPreset.CornerRadius * viewFrame.Scale + margin;
-            gui.DrawRect(new Rect(display.X - margin, display.Y - margin, display.W + 2f * margin,
-                display.H + 2f * margin), theme.Background, radius);
-            gui.DrawRectBorder(new Rect(display.X - margin, display.Y - margin, display.W + 2f * margin,
-                display.H + 2f * margin), theme.BorderStrong, 1f, radius);
+            var bezel = new Rect(display.X - margin, display.Y - margin, display.W + 2f * margin,
+                display.H + 2f * margin);
+            gui.DrawRect(bezel, theme.Background, radius + margin);
+            gui.DrawRectBorder(bezel, theme.BorderStrong, 1f, radius + margin);
         }
 
-        if (frame is not null)
+        if (frame is not null && viewPreset.Kind == GameViewPresetKind.Device)
+        {
+            screenDrawing ??= new GameDeviceScreenDrawing();
+            screenDrawing.Set(frame, display, radius, cutout, cutoutRadius);
+            gui.CurrentNode.DrawList.Add(screenDrawing);
+        }
+        else if (frame is not null)
         {
             gui.DrawImage(frame, display);
         }
@@ -113,10 +127,9 @@ sealed partial class GameViewport
         if (viewPreset.Kind == GameViewPresetKind.Device && gameView is { ShowSafeArea: true })
         {
             var insets = viewFrame.SafeArea;
-            var scale = viewFrame.Scale;
-            gui.DrawRectBorder(new Rect(display.X + insets.Left * scale, display.Y + insets.Top * scale,
-                display.W - (insets.Left + insets.Right) * scale, display.H - (insets.Top + insets.Bottom) * scale),
-                theme.Info, 1f, 0f);
+            gui.DrawRectBorder(new Rect(display.X + insets.Left * displayScale, display.Y + insets.Top * displayScale,
+                display.W - (insets.Left + insets.Right) * displayScale,
+                display.H - (insets.Top + insets.Bottom) * displayScale), theme.Info, 1f, 0f);
         }
     }
 }

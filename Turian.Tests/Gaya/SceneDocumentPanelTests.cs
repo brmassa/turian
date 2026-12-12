@@ -400,6 +400,7 @@ public sealed class SceneDocumentPanelTests(VulkanFixture fixture) : IClassFixtu
             .AddSingleton(harness.Play)
             .AddSingleton(new EditorCameraSettings())
             .AddSingleton(new GameViewSettings())
+            .AddSingleton(new GameViewPresetCatalog(null))
             .AddSingleton<ILogger>(NullLogger.Instance)
             .AddSingleton(harness.Undo)
             .AddSingleton(stage)

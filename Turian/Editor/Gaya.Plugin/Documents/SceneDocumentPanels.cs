@@ -77,12 +77,15 @@ static class SceneDocumentPanels
                         pickers: sp.GetRequiredService<ViewportPickerCatalog>(),
                         processPlay: sp.GetService<StudioPlayProcessSession>(),
                         localization: sp.GetRequiredService<StudioLocalization>(),
-                        gameView: sp.GetRequiredService<GameViewSettings>()),
+                        gameView: sp.GetRequiredService<GameViewSettings>(),
+                        presets: sp.GetRequiredService<GameViewPresetCatalog>()),
                     document,
                     sp.GetRequiredService<PlayingDocument>(),
                     playMode,
                     sp.GetRequiredService<StudioLocalization>(),
-                    sp.GetRequiredService<GameViewSettings>());
+                    sp.GetRequiredService<GameViewSettings>(),
+                    sp.GetRequiredService<GameViewPresetCatalog>(),
+                    sp.GetService<IEditorSettings>());
             }));
     }
 }

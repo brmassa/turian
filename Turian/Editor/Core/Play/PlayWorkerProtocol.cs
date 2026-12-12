@@ -59,6 +59,63 @@ public static class PlayWorkerProtocol
         return IsValidDimensions(width, height);
     }
 
+    /// <summary>The prefix of an "input" control's Button that marks a touch: "touch:began", "touch:moved" or "touch:ended".</summary>
+    public const string TouchPrefix = "touch:";
+
+    /// <summary>Formats the Button value of a touch "input" control; the finger id travels in TouchId, the position in X and Y.</summary>
+    /// <param name="phase">Began, Moved or Ended; any other phase is not part of the protocol.</param>
+    /// <returns>The Button text, or null for an unsupported phase.</returns>
+    public static string? FormatTouchButton(TouchPhase phase) => phase switch
+    {
+        TouchPhase.Began => TouchPrefix + "began",
+        TouchPhase.Moved => TouchPrefix + "moved",
+        TouchPhase.Ended => TouchPrefix + "ended",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Applies a touch "input" control to the worker's input source. A Button that is not a touch is left alone;
+    /// a touch with an unknown phase, a missing id, or (for began and moved) a missing or non-finite position is
+    /// consumed and ignored.
+    /// </summary>
+    /// <param name="input">The worker's input source.</param>
+    /// <param name="button">The control's Button field.</param>
+    /// <param name="touchId">The control's finger id.</param>
+    /// <param name="x">The control's X in render pixels.</param>
+    /// <param name="y">The control's Y in render pixels.</param>
+    /// <returns>True when the control was a touch, so the caller must not treat it as a mouse event.</returns>
+    public static bool TryApplyTouch(BufferedInputSource input, string? button, int? touchId, float? x, float? y)
+    {
+        if (button is null || !button.StartsWith(TouchPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (touchId is not { } id)
+        {
+            return true;
+        }
+
+        var phase = button[TouchPrefix.Length..];
+        if (phase == "ended")
+        {
+            input.PushTouchUp(id);
+        }
+        else if (phase is "began" or "moved" && x is { } px && y is { } py && float.IsFinite(px) && float.IsFinite(py))
+        {
+            if (phase == "began")
+            {
+                input.PushTouchDown(id, new Vector2(px, py));
+            }
+            else
+            {
+                input.PushTouchMove(id, new Vector2(px, py));
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Writes safe-area insets as the "l,t,r,b" text a "safe-area" control carries.</summary>
     /// <param name="insets">The insets in pixels.</param>
     /// <returns>Four comma-separated integers.</returns>

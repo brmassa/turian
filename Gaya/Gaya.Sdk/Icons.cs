@@ -58,6 +58,15 @@ public static class Icons
     /// <summary>Close or remove.</summary>
     public const string Close = "ui.close";
 
+    /// <summary>Make a panel fill the dock space.</summary>
+    public const string Maximize = "ui.maximize";
+
+    /// <summary>Return a maximized panel to its place in the layout.</summary>
+    public const string Restore = "ui.restore";
+
+    /// <summary>Turn something a quarter turn, such as a device preview's orientation.</summary>
+    public const string Orientation = "ui.orientation";
+
     /// <summary>Open elsewhere, such as in a new window.</summary>
     public const string External = "ui.external";
 
@@ -140,7 +149,7 @@ public static class Icons
     public static IReadOnlyList<string> All { get; } =
     [
         SceneSelect, SceneMove, SceneRotate, SceneScale, SceneTransform, SceneFrame, SceneSnap, SceneProjection,
-        SceneNode, PlayStart, PlayPause, PlayStop, PlayRestart, PlayStep, CaretRight, CaretDown, Close, External,
+        SceneNode, PlayStart, PlayPause, PlayStop, PlayRestart, PlayStep, CaretRight, CaretDown, Close, Orientation, External,
         Revert, Lock, Unlock, Visible, Hidden, Favorite, AssetFolder, AssetFile, AssetScene, AssetMaterial, AssetData, AssetImage,
         AssetModel, AssetScript, AssetText, AssetUiDocument, AssetStyleSheet, PrefabInstance, PrefabNested,
         PrefabVariant, PrefabMissing, LogError, LogWarning, LogInfo, LogDebug,

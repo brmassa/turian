@@ -44,6 +44,11 @@
             "translation": "4K UHD (3840x2160)"
         },
         {
+            "key": "A Game view preset cannot be created without an open project",
+            "source": "A Game view preset cannot be created without an open project",
+            "translation": "Não é possível criar uma predefinição da visão de jogo sem um projeto aberto"
+        },
+        {
             "key": "A contributed document could not be saved",
             "source": "A contributed document could not be saved",
             "translation": "Não foi possível salvar um documento fornecido por um plugin"
@@ -103,6 +108,11 @@
             "key": "Add Favorite",
             "source": "Add Favorite",
             "translation": "Adicionar aos favoritos"
+        },
+        {
+            "key": "Add Preset…",
+            "source": "Add Preset…",
+            "translation": "Adicionar predefinição…"
         },
         {
             "key": "Add a brick by name, from a git repository, a folder or a .brick file.",
@@ -897,6 +907,11 @@
             "translation": "Limpar busca"
         },
         {
+            "key": "Click to rotate clockwise",
+            "source": "Click to rotate clockwise",
+            "translation": "Clique para girar no sentido horário"
+        },
+        {
             "key": "Client",
             "source": "Client",
             "translation": "Cliente"
@@ -1080,6 +1095,13 @@
             "key": "Copy {0, plural, one {# item} other {# items}} from a brick? Copies get new ids and do not follow brick updates.",
             "source": "Copy {0, plural, one {# item} other {# items}} from a brick? Copies get new ids and do not follow brick updates.",
             "translation": "Copiar {0, plural, one {# item} other {# itens}} de um brick? As cópias recebem novos IDs e não acompanham as atualizações do brick."
+        },
+        {
+            "key": "Corner Radius",
+            "source": "Corner Radius",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Could not apply the changes to {Path}",
@@ -1316,6 +1338,41 @@
             "translation": "Recortar nó"
         },
         {
+            "key": "Cutout Height",
+            "source": "Cutout Height",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout Radius",
+            "source": "Cutout Radius",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout Width",
+            "source": "Cutout Width",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout X",
+            "source": "Cutout X",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout Y",
+            "source": "Cutout Y",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
             "key": "DDS declares {Declared} mip levels but only {Present} fit in the file; using those",
             "source": "DDS declares {Declared} mip levels but only {Present} fit in the file; using those",
             "translation": "O DDS declara {Declared} níveis de mip, mas só {Present} cabem no arquivo; usando esses"
@@ -1415,6 +1472,11 @@
             "key": "Device cannot blit {Format} linearly; uploading a single mip level",
             "source": "Device cannot blit {Format} linearly; uploading a single mip level",
             "translation": "O dispositivo não consegue fazer blit linear de {Format}; enviando um único nível de mip"
+        },
+        {
+            "key": "Device cannot linearly blit {Format}; frames are read back at render size",
+            "source": "Device cannot linearly blit {Format}; frames are read back at render size",
+            "translation": "O dispositivo não consegue copiar {Format} com filtro linear; os quadros são lidos no tamanho de renderização"
         },
         {
             "key": "Direction",
@@ -1660,6 +1722,11 @@
             "key": "Empty Sky Color",
             "source": "Empty Sky Color",
             "translation": "Cor do céu vazio"
+        },
+        {
+            "key": "Emulate Touch",
+            "source": "Emulate Touch",
+            "translation": "Emular toque"
         },
         {
             "key": "Enable",
@@ -2112,11 +2179,6 @@
             "translation": "Encontre temas para instalar como bricks."
         },
         {
-            "key": "Fit",
-            "source": "Fit",
-            "translation": "Ajustar"
-        },
-        {
             "key": "Fit to Screen",
             "source": "Fit to Screen",
             "translation": "Ajustar à tela"
@@ -2251,6 +2313,27 @@
             "key": "Handheld PC 16:10 (800x1280 portrait)",
             "source": "Handheld PC 16:10 (800x1280 portrait)",
             "translation": "PC portátil 16:10 (800x1280 retrato)"
+        },
+        {
+            "key": "Has Cutout",
+            "source": "Has Cutout",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Has Landscape Safe Area",
+            "source": "Has Landscape Safe Area",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Height",
+            "source": "Height",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Help",
@@ -2524,6 +2607,13 @@
             "state": "unsupported"
         },
         {
+            "key": "Kind",
+            "source": "Kind",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
             "key": "Label name",
             "source": "Label name",
             "translation": "Nome do rótulo"
@@ -2533,6 +2623,30 @@
             "source": "Labels",
             "translation": "Rótulos",
             "note": "Asset labels, as a filter and as a menu."
+        },
+        {
+            "key": "Landscape Bottom",
+            "source": "Landscape Bottom",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Landscape Left",
+            "source": "Landscape Left",
+            "translation": "Paisagem à esquerda"
+        },
+        {
+            "key": "Landscape Right",
+            "source": "Landscape Right",
+            "translation": "Paisagem à direita"
+        },
+        {
+            "key": "Landscape Top",
+            "source": "Landscape Top",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Language",
@@ -2673,6 +2787,11 @@
             "translation": "Estilos"
         },
         {
+            "key": "Low Pixel Density",
+            "source": "Low Pixel Density",
+            "translation": "Baixa densidade de pixels"
+        },
+        {
             "key": "Major",
             "source": "Major",
             "translation": null,
@@ -2778,6 +2897,11 @@
             "key": "Monospace",
             "source": "Monospace",
             "translation": "Fonte monoespaçada"
+        },
+        {
+            "key": "More",
+            "source": "More",
+            "translation": "Mais"
         },
         {
             "key": "More…",
@@ -3127,6 +3251,16 @@
             "state": "unsupported"
         },
         {
+            "key": "Orientation",
+            "source": "Orientation",
+            "translation": "Orientação"
+        },
+        {
+            "key": "Orientation: {0}",
+            "source": "Orientation: {0}",
+            "translation": "Orientação: {0}"
+        },
+        {
             "key": "Original: {0}",
             "source": "Original: {0}",
             "translation": "Original: {0}",
@@ -3171,11 +3305,6 @@
             "key": "Output: {Path} is not a source file, cannot jump to line {Line}",
             "source": "Output: {Path} is not a source file, cannot jump to line {Line}",
             "translation": "Saída: {Path} não é um arquivo de código, não é possível ir para a linha {Line}"
-        },
-        {
-            "key": "Overlays",
-            "source": "Overlays",
-            "translation": "Sobreposições"
         },
         {
             "key": "Overridden in",
@@ -3489,6 +3618,16 @@
             "key": "Plugin {Plugin} threw while ticking",
             "source": "Plugin {Plugin} threw while ticking",
             "translation": "O plugin {Plugin} lançou uma exceção durante o tick"
+        },
+        {
+            "key": "Portrait",
+            "source": "Portrait",
+            "translation": "Retrato"
+        },
+        {
+            "key": "Portrait Upside Down",
+            "source": "Portrait Upside Down",
+            "translation": "Retrato de cabeça para baixo"
         },
         {
             "key": "Português (Brasil)",
@@ -3901,6 +4040,11 @@
             "note": "Fetches every brick the project needs."
         },
         {
+            "key": "Restore Panel",
+            "source": "Restore Panel",
+            "translation": "Restaurar painel"
+        },
+        {
             "key": "Restore bricks",
             "source": "Restore bricks",
             "translation": "Restaurar bricks"
@@ -4007,11 +4151,6 @@
             "translation": "Ferramenta Girar"
         },
         {
-            "key": "Rotated",
-            "source": "Rotated",
-            "translation": "Rotacionado"
-        },
-        {
             "key": "Rotation Snap",
             "source": "Rotation Snap",
             "translation": "Ajuste de rotação"
@@ -4083,6 +4222,34 @@
             "translation": "O catálogo de recursos do runtime {Path} em {Content} está ilegível"
         },
         {
+            "key": "Safe Area Bottom",
+            "source": "Safe Area Bottom",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Safe Area Left",
+            "source": "Safe Area Left",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Safe Area Right",
+            "source": "Safe Area Right",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Safe Area Top",
+            "source": "Safe Area Top",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
             "key": "Samples",
             "source": "Samples",
             "translation": null,
@@ -4124,6 +4291,11 @@
             "key": "Scale Tool",
             "source": "Scale Tool",
             "translation": "Ferramenta Escalar"
+        },
+        {
+            "key": "Scale the view to fill the panel.",
+            "source": "Scale the view to fill the panel.",
+            "translation": "Ajusta a escala da visão para preencher o painel."
         },
         {
             "key": "Scales button, row and tab heights.",
@@ -4523,6 +4695,11 @@
             "translation": "Mostrar orientação"
         },
         {
+            "key": "Show render statistics.",
+            "source": "Show render statistics.",
+            "translation": "Mostra as estatísticas de renderização."
+        },
+        {
             "key": "Show screen overlay",
             "source": "Show screen overlay",
             "translation": "Mostrar sobreposição de tela"
@@ -4743,11 +4920,6 @@
             "translation": "Trocar brick {0}"
         },
         {
-            "key": "Swap landscape and portrait",
-            "source": "Swap landscape and portrait",
-            "translation": "Alternar entre paisagem e retrato"
-        },
-        {
             "key": "Switch Profile",
             "source": "Switch Profile",
             "translation": "Trocar perfil"
@@ -4847,6 +5019,11 @@
             "key": "The Game panel's resolution, device preview and Play behavior.",
             "source": "The Game panel's resolution, device preview and Play behavior.",
             "translation": "Resolução do painel Jogo, pré-visualização de dispositivos e comportamento ao executar."
+        },
+        {
+            "key": "The Game view preset asset could not be created",
+            "source": "The Game view preset asset could not be created",
+            "translation": "Não foi possível criar o asset de predefinição da visão de jogo"
         },
         {
             "key": "The Inspector could not read {Property}",
@@ -4964,6 +5141,11 @@
             "translation": "A primeira cena da sessão reiniciada falhou ao carregar"
         },
         {
+            "key": "The scale used while Fit to Screen is off.",
+            "source": "The scale used while Fit to Screen is off.",
+            "translation": "A escala usada enquanto Ajustar à tela está desligado."
+        },
+        {
             "key": "The scene viewport could not start",
             "source": "The scene viewport could not start",
             "translation": "A viewport da cena não pôde iniciar"
@@ -5033,6 +5215,11 @@
             "key": "This host has no studio bricks.",
             "source": "This host has no studio bricks.",
             "translation": "Este host não tem bricks do Studio."
+        },
+        {
+            "key": "This preset has no orientation.",
+            "source": "This preset has no orientation.",
+            "translation": "Esta predefinição não tem orientação."
         },
         {
             "key": "This workspace does not support bake twins.",
@@ -5508,6 +5695,13 @@
             "key": "Warnings",
             "source": "Warnings",
             "translation": "Avisos"
+        },
+        {
+            "key": "Width",
+            "source": "Width",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Width Kind",

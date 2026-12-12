@@ -259,11 +259,16 @@ public sealed class GameRuntime : IDisposable
     }
 
     /// <summary>
-    /// Puts the project's action maps in force, then lets the player's own rebindings, stored beside the game's
+    /// Applies the project's touch-to-mouse choice and puts its action maps in force, then lets the player's own rebindings, stored beside the game's
     /// user data, replace what was authored.
     /// </summary>
     void LoadActionMaps(IAssetLoader loader)
     {
+        if (Services.GetService<IInputSource>() is BufferedInputSource buffered)
+        {
+            buffered.TouchEmulatesMouse = Settings.Get<InputSettings>().TouchEmulatesMouse;
+        }
+
         Actions.Load(InputActionsLoader.Resolve(Settings, loader));
 
         if (Actions.Asset is not null && Settings.Get<PlayerSettings>().ProductName is { Length: > 0 } product)

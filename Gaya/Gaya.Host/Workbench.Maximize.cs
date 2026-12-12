@@ -9,6 +9,9 @@ public sealed partial class Workbench
     /// <summary>A maximized panel and the throwaway layout that holds only it.</summary>
     sealed record Maximized(string PanelId, DockLayout Layout);
 
+    /// <summary>The width of the tab-strip maximize button before scaling.</summary>
+    const float MaximizeButtonWidth = 24f;
+
     Maximized? maximized;
     Maximized? frameMaximized;
 
@@ -51,6 +54,38 @@ public sealed partial class Workbench
         SetMaximizedPanel(focused == MaximizedPanelId ? null : focused);
     }
 
+    /// <summary>The action the maximize control offers for a panel: restore when it fills the dock, else maximize.</summary>
+    string MaximizeLabel(bool restoring) => restoring ? T("Restore Panel") : T("Maximize Panel");
+
+    /// <summary>
+    /// Draws the tab-strip button that maximizes the panel, or restores the layout when it is the maximized one.
+    /// Its glyph shows the state the click leads to.
+    /// </summary>
+    /// <param name="gui">The GUI being drawn.</param>
+    /// <param name="panelId">The group's active panel.</param>
+    void MaximizeButton(Gui gui, string panelId)
+    {
+        var restoring = frameMaximized?.PanelId == panelId;
+        using (gui.Node(Theme.Scale(MaximizeButtonWidth), -1, $"dock/maximize/{panelId}").ExpandHeight().BlockInput()
+                   .AlignContentX(0.5f).AlignContentY(0.5f).Enter())
+        {
+            var interactable = gui.GetInteractable();
+            var hot = interactable.OnHover();
+            if (hot && gui.Pass == Pass.Pass2Render)
+            {
+                gui.DrawBackgroundRect(Theme.Hover, 3f);
+            }
+
+            gui.Icon(gui.ResolveIcon(restoring ? Icons.Restore : Icons.Maximize), Theme.Text(13f), null,
+                hot ? 1f : 0.75f);
+            gui.Tooltip(gui.CurrentNode, MaximizeLabel(restoring));
+            if (gui.Pass == Pass.Pass2Render && hot && interactable.OnClick())
+            {
+                SetMaximizedPanel(restoring ? null : panelId);
+            }
+        }
+    }
+
     /// <summary>Drops the maximized state once its panel is closed or no longer resolvable in the active layout.</summary>
     void ClearMaximizedIfGone()
     {
@@ -86,8 +121,11 @@ public sealed partial class Workbench
     void RegisterMaximizeCommand()
     {
         app.Commands.Register(new CommandDescriptor(ShellCommands.ToggleMaximizePanel, L("View: Toggle Maximize Panel"),
-            _ => ToggleMaximizeFocusedPanel())
-        { MenuLabel = L("Maximize Panel") });
+            _ => ToggleMaximizeFocusedPanel(), _ => descriptors.ContainsKey(app.Focus.ActivePanelId))
+        {
+            MenuLabel = L("Maximize Panel"),
+            DynamicLabel = _ => MaximizeLabel(app.Focus.ActivePanelId == MaximizedPanelId),
+        });
         app.Shortcuts.Add(new KeyBinding(ShellCommands.ToggleMaximizePanel, KeyboardKey.Space, KeyModifiers.Shift));
     }
 }

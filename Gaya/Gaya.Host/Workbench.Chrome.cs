@@ -70,6 +70,12 @@ public sealed partial class Workbench
         }
 
         builder.Separator();
+        if (app.Commands.Find(ShellCommands.ToggleMaximizePanel) is { } maximize)
+        {
+            AddMenuCommand(builder, maximize);
+            builder.Separator();
+        }
+
         builder.Submenu(T("Looks"), BuildLookMenu);
         builder.Submenu(T("Themes"), BuildThemeMenu);
         builder.Submenu(T("Icons"), BuildIconMenu);

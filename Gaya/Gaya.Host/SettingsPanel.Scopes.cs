@@ -18,7 +18,8 @@ sealed partial class SettingsPanel
     void CustomEditor(Gui gui, SettingsPageDescriptor page, FormField field, string id, ISettingsFieldEditor editor)
     {
         var context = new SettingsFieldContext(page, field.Name, id, field.GetValue, value => field.SetValue(value));
-        using (gui.Node(Theme.Scale(editorWidth + 120f), -1, $"{id}/editor").Direction(Axis.Vertical).Gap(4f).Enter())
+        // Fills the editor column like the generic editors, so it lines up with them whatever the label column's width.
+        using (gui.Node(-1, -1, $"{id}/editor").ExpandWidth().Direction(Axis.Vertical).Gap(4f).Enter())
         {
             SettingsStyle.ApplyFormStyle(gui);
             editor.Draw(gui, context);

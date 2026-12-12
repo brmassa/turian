@@ -91,9 +91,17 @@ public sealed partial class Workbench
         try
         {
             TrackFocus(gui, panelId);
-            var context = new PanelHeaderContext(panelId, T(descriptor.Title), strip.FreeArea,
+            var free = strip.FreeArea;
+            var space = new Rect(free.X, free.Y, Math.Max(0f, free.W - Theme.Scale(MaximizeButtonWidth)), free.H);
+            var context = new PanelHeaderContext(panelId, T(descriptor.Title), space,
                 app.Focus.ActivePanelId == panelId, app.Services);
-            InDocumentScope(gui, descriptor, "header", panel => panel.RenderHeader(gui, context));
+            using (gui.Node(space.W, -1, $"dock/header/{panelId}").ExpandHeight().Direction(Axis.Horizontal)
+                       .AlignContentX(1f).Enter())
+            {
+                InDocumentScope(gui, descriptor, "header", panel => panel.RenderHeader(gui, context));
+            }
+
+            MaximizeButton(gui, panelId);
         }
         catch (Exception ex)
         {

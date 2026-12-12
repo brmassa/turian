@@ -77,6 +77,43 @@ public sealed class SettingsPanelTests
         Assert.True(changes > 0);
     }
 
+    sealed class TallEditor(float rows) : ISettingsFieldEditor
+    {
+        public float Rows => rows;
+
+        public void Draw(Gui gui, SettingsFieldContext field) { }
+    }
+
+    sealed class DefaultEditor : ISettingsFieldEditor
+    {
+        public void Draw(Gui gui, SettingsFieldContext field) { }
+    }
+
+    /// <summary>A custom editor's row is as tall as its Rows says, and eight rows when it does not say.</summary>
+    [Fact]
+    public void CustomEditorRowFollowsItsRows()
+    {
+        using var app = PluginHost.Load([], NullLogger.Instance);
+        app.Settings.Register(new SamplePage());
+        var editors = app.Services.GetRequiredService<ISettingsFieldEditors>();
+        editors.Register("sample", nameof(SamplePage.Volume), new TallEditor(1f));
+        editors.Register("sample", nameof(SamplePage.Muted), new DefaultEditor());
+        var panel = app.Panels.All.Single(static p => p.Id == ShellPanels.Settings).Factory(app.Services);
+        var input = Substitute.For<IInputHandler>();
+        input.MousePosition.Returns(new Vector2(-1, -1));
+        var gui = new Gui { Input = input };
+        using var surface = SKSurface.Create(new SKImageInfo(900, 600));
+        var font = Font.FromFamilyName("sans-serif", 14);
+
+        WorkbenchFrame.Render(gui, surface, font, panel.Render);
+        WorkbenchFrame.Render(gui, surface, font, panel.Render);
+
+        var one = Find(gui.RootNode!, "settings/sample/field0")!.Rect.H;
+        var eight = Find(gui.RootNode!, "settings/sample/field1")!.Rect.H;
+        Assert.True(one > 0f);
+        Assert.Equal(one * 8f, eight, 0.5f);
+    }
+
     /// <summary>Root options remain reachable beside nested sections, with only categories in the left list.</summary>
     [Fact]
     public void TopLevelCategoryShowsRootAndNestedPages()

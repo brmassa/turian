@@ -68,14 +68,16 @@ sealed partial class GameViewport : IDisposable
     /// <param name="processPlay">Optional opt-in child process that supplies frames and receives input.</param>
     /// <param name="localization">Translates the viewport's messages; null means English.</param>
     /// <param name="gameView">The resolution and device preset to show; null means the free panel size.</param>
+    /// <param name="presets">The cached preset list the selected id is looked up in; null means the built-ins.</param>
     public GameViewport(
         Vulkan vulkan, AssetDatabase assets, SceneTreeController sceneTree, PlayModeService playMode, ILogger log,
         EditorCameraSettings? cameraSettings = null, IPlayFrameProfiler? frameProfiler = null,
         GameKeyboardInput? keyboard = null, ViewportPickerCatalog? pickers = null,
         StudioPlayProcessSession? processPlay = null, StudioLocalization? localization = null,
-        GameViewSettings? gameView = null)
+        GameViewSettings? gameView = null, GameViewPresetCatalog? presets = null)
     {
         this.gameView = gameView;
+        this.presets = presets;
         text = localization ?? new StudioLocalization();
         this.pickers = pickers;
         this.vulkan = vulkan;
@@ -193,6 +195,8 @@ sealed partial class GameViewport : IDisposable
                 heldButtons.Clear();
                 lastChildMouse = null;
                 childSize = null;
+                childPresent = null;
+                touch.Reset();
             }
             UpdateTarget(gui);
             if (processPlay.IsReady && processPlay.State == PlayState.Playing
@@ -254,7 +258,7 @@ sealed partial class GameViewport : IDisposable
         using (Profiler.Sample("Image Copy"))
         {
             frame?.Dispose();
-            frame = Snapshot(pixels, service.Width, service.Height);
+            frame = Snapshot(pixels, service.OutputWidth, service.OutputHeight);
         }
         DrawTarget(gui, rect);
     }
@@ -284,7 +288,13 @@ sealed partial class GameViewport : IDisposable
             gui.DrawText(text.T(failure), ThemeTokens.Current.Text(12), ThemeTokens.Current.Error, centerInRect: false);
             return false;
         }
-        return EnsureService((uint)viewFrame.RenderSize.X, (uint)viewFrame.RenderSize.Y);
+        if (!EnsureService((uint)viewFrame.RenderSize.X, (uint)viewFrame.RenderSize.Y))
+        {
+            return false;
+        }
+
+        SyncOutputSize();
+        return true;
     }
 
     void ResizeCamera(ICamera camera)
@@ -360,11 +370,6 @@ sealed partial class GameViewport : IDisposable
             return false;
         }
 
-        if (pixels.Length != width * height * 4)
-        {
-            pixels = new byte[width * height * 4];
-        }
-
         return true;
     }
 
@@ -380,6 +385,9 @@ sealed partial class GameViewport : IDisposable
             var over = TryPointer(gui, rect, out var position);
             var active = over && gui.GetInteractable().OnHover();
             var sink = new ProcessPlayInputSink(processPlay);
+            var touching = EmulatesTouch;
+            UpdateTouch(gui.Input, touching, active, position, sink);
+            active &= !touching;
             if (active)
             {
                 if (lastChildMouse is not { } last || Vector2.DistanceSquared(last, position) > ChildMouseMoveThreshold)
@@ -409,6 +417,9 @@ sealed partial class GameViewport : IDisposable
         var input = gui.Input;
         var inside = TryPointer(gui, rect, out var render);
         var hovered = inside && gui.GetInteractable().OnHover();
+        var emulated = EmulatesTouch;
+        UpdateTouch(input, emulated, hovered, render, new BufferedPlayInputSink(playMode.Input));
+        hovered &= !emulated;
 
         if (hovered)
         {
@@ -489,8 +500,10 @@ sealed partial class GameViewport : IDisposable
             }
             childInputEnabled = false;
             heldButtons.Clear();
+            touch.Reset();
             return;
         }
+        touch.Release(new BufferedPlayInputSink(playMode.Input));
         foreach (var button in heldButtons)
         {
             if (GuinevereInputMap.ToSilkMouseButton(button) is { } mapped)
@@ -533,30 +546,6 @@ sealed partial class GameViewport : IDisposable
         ReleaseInput();
     }
 
-    /// <summary>
-    /// Wraps the read-back pixels as an image for this frame. The copy is what makes the buffer safe
-    /// to overwrite on the next one; the GPU-shared path is the follow-up to this.
-    /// </summary>
-    static SKImage? Snapshot(byte[] buffer, uint width, uint height)
-    {
-        if (width == 0 || height == 0)
-        {
-            return null;
-        }
-
-        var info = new SKImageInfo((int)width, (int)height, SKColorType.Bgra8888, SKAlphaType.Opaque);
-        var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-        try
-        {
-            using var pixmap = new SKPixmap(info, handle.AddrOfPinnedObject(), info.RowBytes);
-            return SKImage.FromPixelCopy(pixmap);
-        }
-        finally
-        {
-            handle.Free();
-        }
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
@@ -565,6 +554,8 @@ sealed partial class GameViewport : IDisposable
         ReleaseRenderTargets();
         statisticsDrawing?.Dispose();
         statisticsDrawing = null;
+        screenDrawing?.Dispose();
+        screenDrawing = null;
     }
 
     /// <summary>Whether the viewport currently holds its render target, which it builds on the first frame after a release.</summary>

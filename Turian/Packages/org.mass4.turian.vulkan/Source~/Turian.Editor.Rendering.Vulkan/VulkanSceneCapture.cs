@@ -48,6 +48,15 @@ public sealed class VulkanSceneCapture : ISceneCapture
     public uint Height => viewer.Height;
 
     /// <inheritdoc />
+    public uint OutputWidth => viewer.OutputWidth;
+
+    /// <inheritdoc />
+    public uint OutputHeight => viewer.OutputHeight;
+
+    /// <inheritdoc />
+    public void SetOutputSize(uint width, uint height) => viewer.SetOutputSize(width, height);
+
+    /// <inheritdoc />
     public EditorCamera Camera => viewer.Camera;
 
     /// <inheritdoc />
@@ -70,7 +79,7 @@ public sealed class VulkanSceneCapture : ISceneCapture
     /// <inheritdoc />
     public RasterImage ReadPixels()
     {
-        var image = new RasterImage((int)viewer.Width, (int)viewer.Height);
+        var image = new RasterImage((int)viewer.OutputWidth, (int)viewer.OutputHeight);
         viewer.CopyPixels(image.Pixels);
         return image;
     }

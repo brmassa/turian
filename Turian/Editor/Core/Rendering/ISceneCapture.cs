@@ -33,6 +33,20 @@ public interface ISceneCapture : IDisposable
     /// <summary>Frame height in pixels.</summary>
     uint Height { get; }
 
+    /// <summary>Width of the image <see cref="ReadPixels"/> returns; at most <see cref="Width"/>.</summary>
+    uint OutputWidth { get; }
+
+    /// <summary>Height of the image <see cref="ReadPixels"/> returns; at most <see cref="Height"/>.</summary>
+    uint OutputHeight { get; }
+
+    /// <summary>
+    /// Sets the readback size, scaled on the GPU; the render size is unchanged. Each side clamps to the render size,
+    /// and 0 means the render size.
+    /// </summary>
+    /// <param name="width">The output width in pixels, or 0 for the render width.</param>
+    /// <param name="height">The output height in pixels, or 0 for the render height.</param>
+    void SetOutputSize(uint width, uint height);
+
     /// <summary>The free camera used when <see cref="Render"/> is given no scene camera.</summary>
     EditorCamera Camera { get; }
 
@@ -52,7 +66,7 @@ public interface ISceneCapture : IDisposable
     void Render(Node root, double deltaTime, ICamera? camera = null);
 
     /// <summary>The last rendered frame.</summary>
-    /// <returns>A new image of <see cref="Width"/> × <see cref="Height"/> pixels.</returns>
+    /// <returns>A new image of <see cref="OutputWidth"/> × <see cref="OutputHeight"/> pixels.</returns>
     RasterImage ReadPixels();
 }
 

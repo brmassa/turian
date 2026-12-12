@@ -363,6 +363,10 @@ public sealed class GayaPlugin : IPlugin
         context.Services.AddSingleton(output);
         var gameView = new GameViewSettings();
         context.Services.AddSingleton(gameView);
+        context.Services.AddSingleton(sp => new GameViewPresetCatalog(sp.GetService<AssetDatabase>(), sp.GetService<AssetImporter>()));
+        context.Services.AddSingleton(sp => new GameViewPresetPicker(sp.GetRequiredService<GameViewPresetCatalog>(),
+            sp.GetRequiredService<StudioLocalization>(), sp));
+        context.Services.AddSingleton(sp => new GameViewPresetFieldEditor(sp.GetRequiredService<GameViewPresetPicker>()));
         context.Services.AddSingleton(sp =>
         {
             var focus = new GamePlayFocus(sp.GetRequiredService<IShellHost>(), sp.GetRequiredService<IFocusTracker>(),
@@ -520,6 +524,8 @@ public sealed class GayaPlugin : IPlugin
         if (services.GetService<ISettingsFieldEditors>() is { } fieldEditors)
         {
             fieldEditors.Drawers = TurianForms.ForSettings(services.GetRequiredService<LayerFilter>());
+            services.GetRequiredService<GameViewPresetFieldEditor>().Register(fieldEditors);
+            new GameViewScaleFieldEditor().Register(fieldEditors);
         }
 
         // Resolving the bridge is what starts it: it applies the stored theme and follows the menu.

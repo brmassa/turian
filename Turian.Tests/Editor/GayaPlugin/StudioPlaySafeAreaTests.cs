@@ -68,6 +68,17 @@ public sealed class StudioPlaySafeAreaTests(VulkanFixture vulkan) : IClassFixtur
             }
 
             Assert.Equal((3, 5, 7, 9), ReadInsets(session));
+
+            // The same worker also scales frames on the GPU: a present size below the 64x64 render size shrinks them.
+            await session.PresentSizeAsync(32, 16);
+            StudioPlayFrame frame;
+            do
+            {
+                frame = await StudioPlayE2E.WaitForFrameAsync(session, token);
+            }
+            while (frame.Width != 32 || frame.Height != 16);
+
+            Assert.Equal(32 * 16 * 4, frame.Pixels.Length);
             await session.StopAsync();
         }
         finally

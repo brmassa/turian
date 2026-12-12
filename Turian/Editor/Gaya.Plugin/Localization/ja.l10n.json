@@ -51,6 +51,12 @@
             "state": "translated"
         },
         {
+            "key": "A Game view preset cannot be created without an open project",
+            "source": "A Game view preset cannot be created without an open project",
+            "translation": "プロジェクトを開いていないため、ゲームビューのプリセットを作成できません",
+            "state": "translated"
+        },
+        {
             "key": "A contributed document could not be saved",
             "source": "A contributed document could not be saved",
             "translation": "提供されたドキュメントを保存できませんでした",
@@ -120,6 +126,12 @@
             "key": "Add Favorite",
             "source": "Add Favorite",
             "translation": "お気に入りに追加",
+            "state": "translated"
+        },
+        {
+            "key": "Add Preset…",
+            "source": "Add Preset…",
+            "translation": "プリセットを追加…",
             "state": "translated"
         },
         {
@@ -1035,6 +1047,12 @@
             "state": "translated"
         },
         {
+            "key": "Click to rotate clockwise",
+            "source": "Click to rotate clockwise",
+            "translation": "クリックで時計回りに回転",
+            "state": "translated"
+        },
+        {
             "key": "Client",
             "source": "Client",
             "translation": "クライアント",
@@ -1247,6 +1265,13 @@
             "source": "Copy {0, plural, one {# item} other {# items}} from a brick? Copies get new ids and do not follow brick updates.",
             "translation": "ブリックから{0, plural, other {#個}}の項目をコピーしますか？コピーには新しいIDが割り当てられ、ブリックの更新には追従しません。",
             "state": "translated"
+        },
+        {
+            "key": "Corner Radius",
+            "source": "Corner Radius",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Could not apply the changes to {Path}",
@@ -1525,6 +1550,41 @@
             "state": "translated"
         },
         {
+            "key": "Cutout Height",
+            "source": "Cutout Height",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout Radius",
+            "source": "Cutout Radius",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout Width",
+            "source": "Cutout Width",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout X",
+            "source": "Cutout X",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Cutout Y",
+            "source": "Cutout Y",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
             "key": "DDS declares {Declared} mip levels but only {Present} fit in the file; using those",
             "source": "DDS declares {Declared} mip levels but only {Present} fit in the file; using those",
             "translation": "DDSはミップレベルを{Declared}個と宣言していますが、ファイル内に収まるのは{Present}個です。収まる分を使用します",
@@ -1635,6 +1695,12 @@
             "key": "Device cannot blit {Format} linearly; uploading a single mip level",
             "source": "Device cannot blit {Format} linearly; uploading a single mip level",
             "translation": "デバイスは{Format}を線形にブリットできません。ミップレベルを1つだけアップロードします",
+            "state": "translated"
+        },
+        {
+            "key": "Device cannot linearly blit {Format}; frames are read back at render size",
+            "source": "Device cannot linearly blit {Format}; frames are read back at render size",
+            "translation": "デバイスは {Format} をリニアでブリットできません。フレームはレンダーサイズで読み戻されます",
             "state": "translated"
         },
         {
@@ -1912,6 +1978,12 @@
             "key": "Empty Sky Color",
             "source": "Empty Sky Color",
             "translation": "空の色",
+            "state": "translated"
+        },
+        {
+            "key": "Emulate Touch",
+            "source": "Emulate Touch",
+            "translation": "タッチをエミュレート",
             "state": "translated"
         },
         {
@@ -2442,12 +2514,6 @@
             "state": "translated"
         },
         {
-            "key": "Fit",
-            "source": "Fit",
-            "translation": "フィット",
-            "state": "translated"
-        },
-        {
             "key": "Fit to Screen",
             "source": "Fit to Screen",
             "translation": "画面に合わせる",
@@ -2608,6 +2674,27 @@
             "source": "Handheld PC 16:10 (800x1280 portrait)",
             "translation": "携帯型PC 16:10 (800x1280 縦向き)",
             "state": "translated"
+        },
+        {
+            "key": "Has Cutout",
+            "source": "Has Cutout",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Has Landscape Safe Area",
+            "source": "Has Landscape Safe Area",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Height",
+            "source": "Height",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Help",
@@ -2921,6 +3008,13 @@
             "state": "unsupported"
         },
         {
+            "key": "Kind",
+            "source": "Kind",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
             "key": "Label name",
             "source": "Label name",
             "translation": "ラベル名",
@@ -2931,6 +3025,32 @@
             "source": "Labels",
             "translation": "ラベル",
             "state": "translated"
+        },
+        {
+            "key": "Landscape Bottom",
+            "source": "Landscape Bottom",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Landscape Left",
+            "source": "Landscape Left",
+            "translation": "横向き（左）",
+            "state": "translated"
+        },
+        {
+            "key": "Landscape Right",
+            "source": "Landscape Right",
+            "translation": "横向き（右）",
+            "state": "translated"
+        },
+        {
+            "key": "Landscape Top",
+            "source": "Landscape Top",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Language",
@@ -3092,6 +3212,12 @@
             "state": "translated"
         },
         {
+            "key": "Low Pixel Density",
+            "source": "Low Pixel Density",
+            "translation": "低ピクセル密度",
+            "state": "translated"
+        },
+        {
             "key": "Major",
             "source": "Major",
             "translation": null,
@@ -3212,6 +3338,12 @@
             "key": "Monospace",
             "source": "Monospace",
             "translation": "等幅",
+            "state": "translated"
+        },
+        {
+            "key": "More",
+            "source": "More",
+            "translation": "その他",
             "state": "translated"
         },
         {
@@ -3621,6 +3753,18 @@
             "state": "unsupported"
         },
         {
+            "key": "Orientation",
+            "source": "Orientation",
+            "translation": "向き",
+            "state": "translated"
+        },
+        {
+            "key": "Orientation: {0}",
+            "source": "Orientation: {0}",
+            "translation": "向き: {0}",
+            "state": "translated"
+        },
+        {
             "key": "Original: {0}",
             "source": "Original: {0}",
             "translation": "元: {0}",
@@ -3672,12 +3816,6 @@
             "key": "Output: {Path} is not a source file, cannot jump to line {Line}",
             "source": "Output: {Path} is not a source file, cannot jump to line {Line}",
             "translation": "出力: {Path}はソースファイルではないため、行{Line}に移動できません",
-            "state": "translated"
-        },
-        {
-            "key": "Overlays",
-            "source": "Overlays",
-            "translation": "オーバーレイ",
             "state": "translated"
         },
         {
@@ -3897,13 +4035,13 @@
         {
             "key": "Play Focused",
             "source": "Play Focused",
-            "translation": "フォーカスして再生",
+            "translation": "フォーカスして実行",
             "state": "translated"
         },
         {
             "key": "Play Maximized",
             "source": "Play Maximized",
-            "translation": "最大化して再生",
+            "translation": "最大化して実行",
             "state": "translated"
         },
         {
@@ -3921,7 +4059,7 @@
         {
             "key": "Play Unfocused",
             "source": "Play Unfocused",
-            "translation": "フォーカスせずに再生",
+            "translation": "フォーカスせずに実行",
             "state": "translated"
         },
         {
@@ -4042,6 +4180,18 @@
             "key": "Plugin {Plugin} threw while ticking",
             "source": "Plugin {Plugin} threw while ticking",
             "translation": "プラグイン{Plugin}の更新中に例外が発生しました",
+            "state": "translated"
+        },
+        {
+            "key": "Portrait",
+            "source": "Portrait",
+            "translation": "縦向き",
+            "state": "translated"
+        },
+        {
+            "key": "Portrait Upside Down",
+            "source": "Portrait Upside Down",
+            "translation": "縦向き（上下逆）",
             "state": "translated"
         },
         {
@@ -4520,6 +4670,12 @@
             "state": "translated"
         },
         {
+            "key": "Restore Panel",
+            "source": "Restore Panel",
+            "translation": "パネルを元に戻す",
+            "state": "translated"
+        },
+        {
             "key": "Restore bricks",
             "source": "Restore bricks",
             "translation": "ブリックを復元",
@@ -4642,12 +4798,6 @@
             "state": "translated"
         },
         {
-            "key": "Rotated",
-            "source": "Rotated",
-            "translation": "回転済み",
-            "state": "translated"
-        },
-        {
             "key": "Rotation Snap",
             "source": "Rotation Snap",
             "translation": "回転スナップ",
@@ -4732,6 +4882,34 @@
             "state": "translated"
         },
         {
+            "key": "Safe Area Bottom",
+            "source": "Safe Area Bottom",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Safe Area Left",
+            "source": "Safe Area Left",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Safe Area Right",
+            "source": "Safe Area Right",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
+            "key": "Safe Area Top",
+            "source": "Safe Area Top",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
+        },
+        {
             "key": "Samples",
             "source": "Samples",
             "translation": null,
@@ -4778,6 +4956,12 @@
             "key": "Scale Tool",
             "source": "Scale Tool",
             "translation": "拡大縮小ツール",
+            "state": "translated"
+        },
+        {
+            "key": "Scale the view to fill the panel.",
+            "source": "Scale the view to fill the panel.",
+            "translation": "ビューをパネルいっぱいに拡大縮小します。",
             "state": "translated"
         },
         {
@@ -5246,6 +5430,12 @@
             "state": "translated"
         },
         {
+            "key": "Show render statistics.",
+            "source": "Show render statistics.",
+            "translation": "レンダリング統計を表示します。",
+            "state": "translated"
+        },
+        {
             "key": "Show screen overlay",
             "source": "Show screen overlay",
             "translation": "画面オーバーレイを表示",
@@ -5501,12 +5691,6 @@
             "state": "translated"
         },
         {
-            "key": "Swap landscape and portrait",
-            "source": "Swap landscape and portrait",
-            "translation": "横向きと縦向きを切り替え",
-            "state": "translated"
-        },
-        {
             "key": "Switch Profile",
             "source": "Switch Profile",
             "translation": "プロファイルを切り替え",
@@ -5624,6 +5808,12 @@
             "key": "The Game panel's resolution, device preview and Play behavior.",
             "source": "The Game panel's resolution, device preview and Play behavior.",
             "translation": "ゲームパネルの解像度、デバイスプレビュー、再生時の動作。",
+            "state": "translated"
+        },
+        {
+            "key": "The Game view preset asset could not be created",
+            "source": "The Game view preset asset could not be created",
+            "translation": "ゲームビューのプリセットアセットを作成できませんでした",
             "state": "translated"
         },
         {
@@ -5765,6 +5955,12 @@
             "state": "translated"
         },
         {
+            "key": "The scale used while Fit to Screen is off.",
+            "source": "The scale used while Fit to Screen is off.",
+            "translation": "「画面に合わせる」がオフのときに使われるスケール。",
+            "state": "translated"
+        },
+        {
             "key": "The scene viewport could not start",
             "source": "The scene viewport could not start",
             "translation": "シーンビューポートを開始できませんでした",
@@ -5846,6 +6042,12 @@
             "key": "This host has no studio bricks.",
             "source": "This host has no studio bricks.",
             "translation": "このホストにはStudioブリックがありません。",
+            "state": "translated"
+        },
+        {
+            "key": "This preset has no orientation.",
+            "source": "This preset has no orientation.",
+            "translation": "このプリセットには向きがありません。",
             "state": "translated"
         },
         {
@@ -6395,6 +6597,13 @@
             "source": "Warnings",
             "translation": "警告",
             "state": "translated"
+        },
+        {
+            "key": "Width",
+            "source": "Width",
+            "translation": null,
+            "note": "Form label derived from the member name by the form library; not translated at runtime until it supports a translation hook.",
+            "state": "unsupported"
         },
         {
             "key": "Width Kind",

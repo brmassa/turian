@@ -1,3 +1,5 @@
+using TouchPhase = Turian.Engine.Core.TouchPhase;
+
 namespace Gaya.Plugin.Turian;
 
 /// <summary>Receives gameplay input from the embedded Game view.</summary>
@@ -9,6 +11,16 @@ interface IPlayInputSink
     void MouseUp(SilkMouseButton button);
     void MouseMove(Vector2 position);
     void MouseScroll(float amount);
+
+    /// <summary>A finger touched the screen at a render-pixel position.</summary>
+    void TouchDown(int id, Vector2 position);
+
+    /// <summary>A finger moved to a render-pixel position.</summary>
+    void TouchMove(int id, Vector2 position);
+
+    /// <summary>A finger lifted.</summary>
+    void TouchUp(int id);
+
     void Clear();
 }
 
@@ -21,6 +33,9 @@ sealed class BufferedPlayInputSink(BufferedInputSource input) : IPlayInputSink
     public void MouseUp(SilkMouseButton button) => input.PushMouseUp(button);
     public void MouseMove(Vector2 position) => input.PushMouseMove(position);
     public void MouseScroll(float amount) => input.PushMouseScroll(amount);
+    public void TouchDown(int id, Vector2 position) => input.PushTouchDown(id, position);
+    public void TouchMove(int id, Vector2 position) => input.PushTouchMove(id, position);
+    public void TouchUp(int id) => input.PushTouchUp(id);
     public void Clear() => input.Clear();
 }
 
@@ -33,6 +48,9 @@ sealed class ProcessPlayInputSink(StudioPlayProcessSession session) : IPlayInput
     public void MouseUp(SilkMouseButton button) => Send(button: button.ToString(), down: false);
     public void MouseMove(Vector2 position) => Send(x: position.X, y: position.Y);
     public void MouseScroll(float amount) => Send(scroll: amount);
+    public void TouchDown(int id, Vector2 position) => _ = session.SendTouchAsync(TouchPhase.Began, id, position);
+    public void TouchMove(int id, Vector2 position) => _ = session.SendTouchAsync(TouchPhase.Moved, id, position);
+    public void TouchUp(int id) => _ = session.SendTouchAsync(TouchPhase.Ended, id, default);
     public void Clear() => _ = session.ReleaseAllAsync();
 
     void Send(string? key = null, bool? down = null, string? button = null, float? x = null,

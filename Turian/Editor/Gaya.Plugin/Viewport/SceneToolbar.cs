@@ -111,9 +111,9 @@ sealed class SceneToolbar(SceneViewport viewport, Action frameSelected)
         }
     }
 
-    static void Divider(Gui gui, string id)
+    internal static void Divider(Gui gui, string id, string idPrefix = "scene/toolbar/")
     {
-        using (gui.Node(1f, Theme.Scale(16f), "scene/toolbar/divider/" + id).Margin(5f, 0).Enter())
+        using (gui.Node(1f, Theme.Scale(16f), idPrefix + "divider/" + id).Margin(5f, 0).Enter())
         {
             gui.DrawBackgroundRect(Theme.Border);
         }
@@ -125,14 +125,18 @@ sealed class SceneToolbar(SceneViewport viewport, Action frameSelected)
     static bool IconButton(Gui gui, string icon, string id, string hint, bool selected = false, float width = 24f) =>
         Button(gui, "", icon, id, hint, selected, width);
 
-    static bool Button(Gui gui, string label, string? icon, string id, string hint, bool selected, float width,
-        string? trailingIcon = null)
+    /// <summary>
+    /// A toolbar button: an icon or a label, accent-filled while selected, dimmed and inert while disabled. Other
+    /// panels' toolbars share it, giving their own id prefix.
+    /// </summary>
+    internal static bool Button(Gui gui, string label, string? icon, string id, string hint, bool selected, float width,
+        string? trailingIcon = null, bool enabled = true, string idPrefix = "scene/toolbar/")
     {
-        using (gui.Node(Theme.Scale(width), Theme.Scale(22f), "scene/toolbar/" + id).BlockInput()
+        using (gui.Node(Theme.Scale(width), Theme.Scale(22f), idPrefix + id).BlockInput()
                    .Direction(Axis.Horizontal).Gap(Theme.Scale(3f)).AlignContentX(0.5f).AlignContentY(0.5f).Enter())
         {
             var inputPass = gui.Pass == Pass.Pass2Render;
-            var hot = inputPass && gui.GetInteractable().OnHover();
+            var hot = enabled && inputPass && gui.GetInteractable().OnHover();
             if (selected)
             {
                 gui.DrawBackgroundRect(Theme.AccentFill, 3f);
@@ -142,7 +146,7 @@ sealed class SceneToolbar(SceneViewport viewport, Action frameSelected)
                 gui.DrawBackgroundRect(Theme.Hover, 3f);
             }
 
-            var opacity = selected || hot ? 1f : 0.75f;
+            var opacity = !enabled ? 0.35f : selected || hot ? 1f : 0.75f;
             if (icon is not null)
             {
                 gui.ThemedIcon(icon, Theme.Text(13f), opacity);

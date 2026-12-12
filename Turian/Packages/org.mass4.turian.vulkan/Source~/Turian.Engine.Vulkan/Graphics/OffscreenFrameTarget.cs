@@ -181,7 +181,14 @@ public unsafe partial class OffscreenFrameTarget : IDisposable
             PipelineStageFlags.TransferBit,
             0, 0, null, 0, null, 1, &barrier);
 
-        // Copy resolve image → staging buffer
+        var readImage = resolveColorImage;
+        if (HasOutputImage)
+        {
+            RecordDownscale();
+            readImage = outputImage;
+        }
+
+        // Copy the frame (output size) → staging buffer
         BufferImageCopy region = new()
         {
             BufferOffset = 0,
@@ -195,9 +202,9 @@ public unsafe partial class OffscreenFrameTarget : IDisposable
                 LayerCount = 1
             },
             ImageOffset = new Offset3D(0, 0, 0),
-            ImageExtent = new Extent3D(Width, Height, 1)
+            ImageExtent = new Extent3D(OutputWidth, OutputHeight, 1)
         };
-        vk.CmdCopyImageToBuffer(commandBuffer, resolveColorImage, ImageLayout.TransferSrcOptimal, stagingBuffer, 1, &region);
+        vk.CmdCopyImageToBuffer(commandBuffer, readImage, ImageLayout.TransferSrcOptimal, stagingBuffer, 1, &region);
 #if !TURIAN_NO_CPU_MARKERS
         MarkGpuBoundary(3);
 #endif
@@ -249,7 +256,7 @@ public unsafe partial class OffscreenFrameTarget : IDisposable
 
     /// <summary>
     /// Copies the last rendered frame's pixels (BGRA8) into the given span.
-    /// The span must be at least <c>Width * Height * 4</c> bytes.
+    /// The span must be at least <c>OutputWidth * OutputHeight * 4</c> bytes.
     /// </summary>
     public void CopyToSpan(Span<byte> destination)
     {
@@ -288,6 +295,8 @@ public unsafe partial class OffscreenFrameTarget : IDisposable
     {
         CreateRenderPass();
         CreateImages();
+        ApplyOutputSize();
+        CreateOutputImage();
         CreateFramebuffer();
         CreateCommandBuffer();
         CreateStagingBuffer();
@@ -459,7 +468,7 @@ public unsafe partial class OffscreenFrameTarget : IDisposable
 
     void CreateStagingBuffer()
     {
-        stagingSize = Width * Height * 4; // BGRA8
+        stagingSize = OutputWidth * OutputHeight * 4; // BGRA8
 
         BufferCreateInfo bufInfo = new()
         {
@@ -520,10 +529,9 @@ public unsafe partial class OffscreenFrameTarget : IDisposable
             vk.FreeCommandBuffers(device.VkDevice, device.CommandPool, 1, in commandBuffer);
             vk.DestroyFence(device.VkDevice, fence, null);
 
-            vk.DestroyBuffer(device.VkDevice, stagingBuffer, null);
-            vk.FreeMemory(device.VkDevice, stagingMemory, null);
+            DestroyOutputImage();
+            DestroyStagingBuffer();
             attachmentAllocationBytes = 0;
-            stagingAllocationBytes = 0;
         }
     }
 }

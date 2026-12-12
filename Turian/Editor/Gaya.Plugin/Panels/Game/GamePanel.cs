@@ -6,9 +6,13 @@ namespace Gaya.Plugin.Turian;
 /// <see cref="GameViewport"/>; the panel is the dock tab around it.
 /// </summary>
 sealed partial class GamePanel(GameViewport viewport, IDocument document, PlayingDocument playing,
-    PlayModeService playMode, StudioLocalization localization, GameViewSettings? settings = null)
+    PlayModeService playMode, StudioLocalization localization, GameViewSettings? settings = null,
+    GameViewPresetCatalog? catalog = null, IEditorSettings? editorSettings = null)
     : IPanel, ISuspendablePanel, IDisposable
 {
+    readonly GameToolbar toolbar = new(viewport, localization, settings, catalog,
+        () => editorSettings?.NotifyChanged(GameViewSettings.PageId));
+
     bool suspendDeferred;
     bool watching;
 
@@ -23,9 +27,8 @@ sealed partial class GamePanel(GameViewport viewport, IDocument document, Playin
         ArgumentNullException.ThrowIfNull(gui);
 
         suspendDeferred = false;
-        using (gui.Node().Expand().Enter())
+        using (gui.Node().Expand().Direction(Axis.Vertical).Enter())
         {
-            gui.ClipContent();
             if (PlaceholderText is { } text)
             {
                 using (gui.Node(-1, -1, "game/playingElsewhere").Expand().AlignContentX(0.5f).AlignContentY(0.5f).Enter())
@@ -36,7 +39,14 @@ sealed partial class GamePanel(GameViewport viewport, IDocument document, Playin
                 return;
             }
 
-            viewport.Render(gui);
+            toolbar.Render(gui);
+
+            // The viewport fits, maps input and clips within this node, which is the panel below the toolbar.
+            using (gui.Node().Expand().Enter())
+            {
+                gui.ClipContent();
+                viewport.Render(gui);
+            }
         }
     }
 

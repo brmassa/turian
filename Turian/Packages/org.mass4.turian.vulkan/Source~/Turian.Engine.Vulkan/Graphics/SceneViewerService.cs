@@ -26,6 +26,25 @@ public sealed class SceneViewerService : IDisposable
     /// <summary>Current render height.</summary>
     public uint Height => frameTarget.Height;
 
+    /// <summary>Width of the pixels <see cref="CopyPixels"/> returns; never above <see cref="Width"/>.</summary>
+    public uint OutputWidth => frameTarget.OutputWidth;
+
+    /// <summary>Height of the pixels <see cref="CopyPixels"/> returns; never above <see cref="Height"/>.</summary>
+    public uint OutputHeight => frameTarget.OutputHeight;
+
+    /// <summary>
+    /// Sets the readback size, applied on the GPU after the frame is complete. The render size, cameras and UI layout
+    /// are unchanged; each side clamps to the render size and 0 means the render size.
+    /// </summary>
+    /// <param name="width">The output width in pixels, or 0 for the render width.</param>
+    /// <param name="height">The output height in pixels, or 0 for the render height.</param>
+    public void SetOutputSize(uint width, uint height)
+    {
+        var (previousWidth, previousHeight) = (OutputWidth, OutputHeight);
+        frameTarget.SetOutputSize(width, height);
+        FrameRendered &= previousWidth == OutputWidth && previousHeight == OutputHeight;
+    }
+
     /// <summary>Whether the last <see cref="Render"/> submitted a frame that can be copied.</summary>
     public bool FrameRendered { get; private set; }
 
@@ -264,7 +283,7 @@ public sealed class SceneViewerService : IDisposable
 
     /// <summary>
     /// Copies the last rendered frame's BGRA8 pixels into <paramref name="destination"/> or clears the image area
-    /// when no frame has completed. The span must be at least <c>Width * Height * 4</c> bytes.
+    /// when no frame has completed. The span must be at least <c>OutputWidth * OutputHeight * 4</c> bytes.
     /// </summary>
     public void CopyPixels(Span<byte> destination)
     {
@@ -274,7 +293,7 @@ public sealed class SceneViewerService : IDisposable
             return;
         }
 
-        var pixelBytes = checked((int)(Width * Height * 4));
+        var pixelBytes = checked((int)(OutputWidth * OutputHeight * 4));
         if (destination.Length < pixelBytes)
         {
             throw new ArgumentException("The destination is too small for the render target.", nameof(destination));

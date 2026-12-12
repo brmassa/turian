@@ -43,9 +43,4 @@
         <PackageReference Include="MASS4.Localization" Version="6.*" Condition="'$(LocalizationLocalPath)' == ''" />
     </ItemGroup>
 
-    <!-- External libraries -->
-    <ItemGroup>
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
-    </ItemGroup>
-
 </Project>

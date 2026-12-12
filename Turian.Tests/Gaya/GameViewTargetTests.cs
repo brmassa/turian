@@ -63,7 +63,7 @@ public sealed class GameViewTargetTests
         var settings = new GameViewSettings();
 
         Assert.Equal("free", settings.PresetId);
-        Assert.False(settings.Rotated);
+        Assert.Equal(GameViewOrientation.Portrait, settings.Orientation);
         Assert.True(settings.FitToScreen);
         Assert.Equal(1f, settings.Scale, Tolerance);
         Assert.True(settings.ShowSafeArea);

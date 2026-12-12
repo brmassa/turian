@@ -445,6 +445,41 @@ public class PlayModeServiceTests : IDisposable
     }
 
     /// <summary>
+    /// A project that turns <see cref="InputSettings.TouchEmulatesMouse"/> off gets a session whose touch-down
+    /// does not press the mouse, while the touch itself is still tracked.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheProjectDecidesWhetherTouchEmulatesTheMouse(bool emulates)
+    {
+        var project = Path.Combine(Path.GetTempPath(), $"turian-play-touch-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        try
+        {
+            var appSettings = new AppSettings { Title = "Game", ProjectAbsoluteDir = project };
+            appSettings.Loaded.Use(new InputSettings { TouchEmulatesMouse = emulates });
+            var settings = new SettingsService();
+            settings.Set(appSettings);
+            GiveControllerAnOpenScene();
+            var service = new PlayModeService(sceneTree, assetDatabase, new SettingsOnlyServiceProvider(settings), Log.Logger);
+
+            Assert.True(service.Start());
+            Assert.Equal(emulates, service.Input.TouchEmulatesMouse);
+            service.Input.PushTouchDown(1, new Vector2(5f, 5f));
+            service.Input.NewFrame();
+
+            Assert.Single(service.Input.Touches);
+            Assert.Equal(emulates, service.Input.WasMouseButtonPressed(SilkMouseButton.Left));
+            service.Stop();
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// Gameplay receives its play-scoped services before Awake; stopping discards that scene scope.
     /// </summary>
     [Fact]

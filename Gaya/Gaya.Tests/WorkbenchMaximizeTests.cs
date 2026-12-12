@@ -16,7 +16,105 @@ public sealed class WorkbenchMaximizeTests
             Area = gui.CurrentNode.Rect;
         }
 
-        public void RenderHeader(Gui gui, PanelHeaderContext context) => Headers++;
+        public void RenderHeader(Gui gui, PanelHeaderContext context)
+        {
+            Headers++;
+            Space = context.AvailableSpace;
+        }
+
+        internal Rect Space;
+    }
+
+    static LayoutNode Node(WorkbenchFrame frame, string id) =>
+        WorkbenchFrame.Descendants(frame.Gui.RootNode!).Single(node => node.Id == id);
+
+    static void Click(WorkbenchFrame frame, Vector2 position)
+    {
+        frame.Input.MousePosition.Returns(position);
+        frame.Draw();
+        frame.Input.IsMouseButtonPressed(GMouseButton.Left).Returns(true);
+        frame.Draw();
+        frame.Input.IsMouseButtonPressed(GMouseButton.Left).Returns(false);
+        frame.Draw();
+    }
+
+    /// <summary>Clicking a group's tab-strip button maximizes its active panel, and clicking it again restores.</summary>
+    [Fact]
+    public void TabStripButtonMaximizesAndRestores()
+    {
+        using var frame = new WorkbenchFrame();
+        Register(frame);
+        frame.Draw();
+
+        Click(frame, Node(frame, "dock/maximize/left").Rect.Center);
+        Assert.Equal("left", frame.Workbench.MaximizedPanelId);
+
+        Click(frame, Node(frame, "dock/maximize/left").Rect.Center);
+        Assert.Null(frame.Workbench.MaximizedPanelId);
+    }
+
+    /// <summary>The header gets the free tab-strip area minus the button, which sits flush at its right.</summary>
+    [Fact]
+    public void HeaderSpaceExcludesTheButton()
+    {
+        using var frame = new WorkbenchFrame();
+        var (left, _) = Register(frame);
+        frame.Draw();
+
+        var button = Node(frame, "dock/maximize/left").Rect;
+        Assert.True(button.W > 0f);
+        Assert.Equal(button.X, left.Space.X + left.Space.W, 0.5f);
+        Assert.Equal(button.X + button.W, Node(frame, "dock/header/left").Rect.X + left.Space.W + button.W, 0.5f);
+    }
+
+    /// <summary>The View menu item is disabled without focus, then maximizes and restores the focused panel.</summary>
+    [Fact]
+    public void ViewMenuItemTogglesTheFocusedPanel()
+    {
+        using var frame = new WorkbenchFrame();
+        var (left, _) = Register(frame);
+        var rows = new List<ControlSemantics>();
+        var sink = Substitute.For<IControlSemanticsSink>();
+        sink.When(s => s.Publish(Arg.Any<ControlSemantics>())).Do(call => rows.Add(call.Arg<ControlSemantics>()));
+        frame.Gui.ControlSemantics = sink;
+        frame.Draw();
+
+        var row = OpenViewMenu(frame, rows);
+        Assert.Equal("Maximize Panel", row.Label);
+        Assert.True(row.State.HasFlag(ControlVisualState.Disabled));
+        Click(frame, new Vector2(-1, -1));
+
+        Click(frame, left.Area.Center);
+        row = OpenViewMenu(frame, rows);
+        Assert.False(row.State.HasFlag(ControlVisualState.Disabled));
+        Click(frame, row.Bounds.Center);
+        Assert.Equal("left", frame.Workbench.MaximizedPanelId);
+
+        row = OpenViewMenu(frame, rows);
+        Assert.Equal("Restore Panel", row.Label);
+        Click(frame, row.Bounds.Center);
+        Assert.Null(frame.Workbench.MaximizedPanelId);
+    }
+
+    /// <summary>Opens the View menu and returns the row that toggles the focused panel's maximized state.</summary>
+    static ControlSemantics OpenViewMenu(WorkbenchFrame frame, List<ControlSemantics> rows)
+    {
+        frame.Input.IsMouseButtonPressed(GMouseButton.Left).Returns(false);
+        frame.Input.MousePosition.Returns(new Vector2(-1, -1));
+        frame.Draw();
+        var menu = Node(frame, "menubar");
+        frame.Input.MousePosition.Returns(menu.Rect.Position + new Vector2(15, 15));
+        frame.Input.IsMouseButtonPressed(GMouseButton.Left).Returns(true);
+        frame.Draw();
+        frame.Input.IsMouseButtonPressed(GMouseButton.Left).Returns(false);
+        frame.Draw();
+        var view = rows.Last(static row => row.Label == "View" && row.Role == ControlRole.Menu);
+        frame.Input.MousePosition.Returns(view.Bounds.Position + new Vector2(5, 5));
+        frame.Draw();
+        rows.Clear();
+        frame.Draw();
+        return rows.Last(static row => row.Id.StartsWith("/menubar/View/v0/i", StringComparison.Ordinal)
+                                       && row.Label is "Maximize Panel" or "Restore Panel");
     }
 
     static (Probe Left, Probe Center) Register(WorkbenchFrame frame)

@@ -33,6 +33,9 @@ public interface ISettingsFieldEditor
     /// <param name="gui">The GUI being drawn, in either pass.</param>
     /// <param name="field">The member being edited.</param>
     void Draw(Gui gui, SettingsFieldContext field);
+
+    /// <summary>The height of the member's row in form rows; a single control wants 1, a taller editor more.</summary>
+    float Rows => 8f;
 }
 
 /// <summary>The custom editors plugins registered for settings members, by page and member.</summary>
