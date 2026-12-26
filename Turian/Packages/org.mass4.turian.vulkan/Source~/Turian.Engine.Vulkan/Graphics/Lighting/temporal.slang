@@ -1,5 +1,6 @@
 // Temporal antialiasing: each frame samples the scene at another point inside the pixels, and this pass averages the
-// frames. The history is followed with the camera's motion and clipped to the colours around the pixel now.
+// frames. The history is followed with the motion of the camera and of objects, and clipped to the colours around the
+// pixel now.
 //
 // Set 0: 0 uniform buffer (LightingUbo; its matrices hold this frame's jitter, except the previous one)
 //        1 sampled image  the scene, jittered, premultiplied by its coverage
@@ -7,10 +8,10 @@
 //        3 sampled image  this shader's output of the previous frame
 //        4 sampler        linear, clamp to edge
 //        5 storage image  rgba16f
-// Push constants (12 bytes): float2 jitter (in pixels), float keep (the history's weight, 0 without one).
+//        6 sampled image  object motion
+// Push constants (16 bytes): float2 jitter (in pixels), float keep (the history's weight, 0 without one),
+// float showsMotion (1 to draw how many pixels each surface moved: red across, green along the height, full at 16).
 // Dispatch: ceil(outputSize / 8).
-// shortcut: there are no motion vectors, so a moving object relies on the clip alone and stays softer than the still
-// scene; write object motion in the prepass and add it to the camera's here when that shows.
 
 #include "screenSpace.slang"
 
@@ -19,10 +20,12 @@
 [[vk::binding(3, 0)]] Texture2D<float4> history;
 [[vk::binding(4, 0)]] SamplerState linearClamp;
 [[vk::binding(5, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> output;
+[[vk::binding(6, 0)]] Texture2D<float2> motionMap;
 
 struct Push {
     float2 jitter;
     float keep;
+    float showsMotion;
 };
 [[vk::push_constant]] Push push;
 
@@ -98,10 +101,19 @@ void computeMain(uint3 id : SV_DispatchThreadID) {
     float2 texel = 1.0 / float2(size);
     // Edges move with the nearest surface around them, or their history would come from the background.
     float2 frontUv = (float2(front) + 0.5) * texel;
-    float4 before = mul(frame.previousViewProjection, float4(worldPosition(frontUv, nearest), 1.0));
-    float2 motion = before.xy / before.w * 0.5 + 0.5 - (frontUv - push.jitter * texel);
+    float2 motion = motionMap[front];
+    bool visible = true;
+    if (!hasMotion(motion)) {
+        float3 before = previousPlace(frontUv, nearest, motion);
+        motion = before.xy - (frontUv - push.jitter * texel);
+        visible = before.z > 0.0;
+    }
+    if (push.showsMotion > 0.0) {
+        output[pixel] = float4(abs(motion) * float2(size) / 16.0, 0.0, 1.0);
+        return;
+    }
     float2 uv = (float2(pixel) + 0.5) * texel + motion;
-    if (push.keep > 0.0 && before.w > 0.0 && all(uv >= 0.0) && all(uv <= 1.0)) {
+    if (push.keep > 0.0 && visible && all(uv >= 0.0) && all(uv <= 1.0)) {
         mean /= 9.0;
         float4 extent = 1.25 * sqrt(max(square / 9.0 - mean * mean, 0.0)) + 1e-4;
         float4 old = encode(sampleHistory(uv, float2(size)));

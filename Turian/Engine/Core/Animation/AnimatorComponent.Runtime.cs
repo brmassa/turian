@@ -267,20 +267,29 @@ public partial class AnimatorComponent
 
     void SyncSkeleton(int version)
     {
-        var id = Skeleton?.AssetId ?? Guid.Empty;
-        if (SkeletonInstance is null && (id != skeletonId || version != skeletonVersion))
-        {
-            resolvedSkeleton = id == Guid.Empty ? null : LoadSkeleton(id);
-            skeletonId = id;
-            skeletonVersion = version;
-        }
-
+        ResolveSkeleton(version);
         var wanted = SkeletonInstance ?? resolvedSkeleton;
-        if (ReferenceEquals(wanted, skeleton) && ReferenceEquals(Node, boundNode))
+        if (!ReferenceEquals(wanted, skeleton) || !ReferenceEquals(Node, boundNode))
+        {
+            Rebind(wanted);
+        }
+    }
+
+    void ResolveSkeleton(int version)
+    {
+        var id = Skeleton?.AssetId ?? Guid.Empty;
+        if (SkeletonInstance is not null || (id == skeletonId && version == skeletonVersion))
         {
             return;
         }
 
+        resolvedSkeleton = id == Guid.Empty ? null : LoadSkeleton(id);
+        skeletonId = id;
+        skeletonVersion = version;
+    }
+
+    void Rebind(SkeletonAsset? wanted)
+    {
         // shortcut: nodes added under the component afterwards are not picked up; rebind on hierarchy changes if
         // rigs get built at runtime.
         skeleton = wanted;
@@ -319,26 +328,55 @@ public partial class AnimatorComponent
         clipVersion = version;
         if (first)
         {
-            if (!chosen)
-            {
-                current = LoadClip(id) is { } start ? CreatePlayer(start)
-                    : id == Guid.Empty && InitialKey is { } key ? CreateKeyPlayer(key.Id, key.Name)
-                    : null;
-                engaged = PlayOnStart;
-            }
+            StartInitialClip(id);
         }
         else if (changed)
         {
-            if (LoadClip(id) is { } next)
-            {
-                Play(next);
-            }
-            else
-            {
-                Stop();
-            }
+            SwitchClip(id);
         }
-        else if (current is not null && Assets is { } assets
+        else
+        {
+            ReloadClip();
+        }
+    }
+
+    void StartInitialClip(Guid id)
+    {
+        if (chosen)
+        {
+            return;
+        }
+
+        current = InitialPlayer(id);
+        engaged = PlayOnStart;
+    }
+
+    AnimationClipPlayer? InitialPlayer(Guid id)
+    {
+        if (LoadClip(id) is { } start)
+        {
+            return CreatePlayer(start);
+        }
+
+        return id == Guid.Empty && InitialKey is { } key ? CreateKeyPlayer(key.Id, key.Name) : null;
+    }
+
+    void SwitchClip(Guid id)
+    {
+        if (LoadClip(id) is { } next)
+        {
+            Play(next);
+        }
+        else
+        {
+            Stop();
+        }
+    }
+
+    // A reimport replaces the clip on show without losing its place.
+    void ReloadClip()
+    {
+        if (current is not null && Assets is { } assets
             && AnimationClipAsset.Resolve(assets, current.Clip.Id) is { } reloaded
             && !ReferenceEquals(reloaded, current.Clip))
         {

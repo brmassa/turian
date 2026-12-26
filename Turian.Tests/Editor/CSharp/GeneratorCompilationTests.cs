@@ -30,6 +30,43 @@ public sealed class GeneratorCompilationTests
             diagnostics.Where(static d => d.Id == "TUR0001").Select(static d => d.GetMessage().Split('\'')[1]).Order());
     }
 
+    /// <summary>Only the components that generated code can name get property access.</summary>
+    [Fact]
+    public void PropertyAccessSkipsComponentsItCannotName()
+    {
+        const string source = """
+            namespace Turian.Engine.Core
+            {
+                public class Component { }
+                public static class PropertyMembers
+                {
+                    public static void Register<T, TValue>(string name, System.Func<T, TValue> get,
+                        System.Action<T, TValue> set) { }
+                }
+            }
+            namespace Game
+            {
+                using Turian.Engine.Core;
+                public class Lamp : Component { public float Intensity { get; set; } public object Tag { get; set; } }
+                public abstract class Base : Component { public int Hidden { get; set; } }
+                public class Boxed<T> : Component { public int Generic { get; set; } }
+                public class Plain : System.Exception { public int Code { get; set; } }
+                public class Outer { private class Secret : Component { public int Buried { get; set; } } }
+            }
+            """;
+
+        var result = CSharpGeneratorDriver.Create(
+                [LoadFromGenerator<IIncrementalGenerator>("Turian.CSharp.CodeGenerator.PropertyAccessGenerator")
+                    .AsSourceGenerator()],
+                parseOptions: GeneratorTestCompiler.ParseOptions)
+            .RunGenerators(Compile(source), TestContext.Current.CancellationToken)
+            .GetRunResult();
+
+        var generated = Assert.Single(result.GeneratedTrees).ToString();
+        Assert.Contains("Register<global::Game.Lamp, float>(\"Intensity\"", generated, StringComparison.Ordinal);
+        Assert.Equal(1, generated.Split("Register<").Length - 1);
+    }
+
     /// <summary>Verifies that generated code compiles for awkward member names and shapes.</summary>
     [Fact]
     public void Generator_OutputCompiles()

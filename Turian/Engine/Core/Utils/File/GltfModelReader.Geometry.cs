@@ -14,6 +14,43 @@ public static partial class GltfModelReader
         var buffers = LoadBuffers(root, binary, resolver);
         var primitives = CollectPrimitives(root, meshes);
 
+        var builder = Allocate(root, primitives, buffers);
+        var morphs = new MorphCollector();
+        var vertexStart = 0;
+        var indexStart = 0;
+        var mesh = 0;
+        var meshPrimitives = 0;
+        var meshVertexStart = 0;
+        var meshSubMeshStart = 0;
+        var order = GetMeshOrder(root);
+        foreach (var primitive in primitives)
+        {
+            if (meshPrimitives == 0)
+            {
+                meshVertexStart = vertexStart;
+                meshSubMeshStart = builder.SubMeshes.Count;
+            }
+
+            var (vertices, indices) = ReadPrimitive(root, primitive, buffers, builder, vertexStart, indexStart);
+            vertexStart += vertices;
+            indexStart += indices;
+            if (++meshPrimitives == meshes[order[mesh]].GetProperty("primitives").GetArrayLength())
+            {
+                morphs.Add(root, meshes[order[mesh]], buffers, meshVertexStart, vertexStart - meshVertexStart,
+                    meshSubMeshStart, builder.SubMeshes.Count - meshSubMeshStart);
+                mesh++;
+                meshPrimitives = 0;
+            }
+        }
+
+        builder.Morphs = [.. morphs.Meshes];
+        builder.MorphDeltas = [.. morphs.Deltas];
+        return builder;
+    }
+
+    // Validates every primitive and sizes the builder's arrays for them all.
+    static ModelBuilder Allocate(JsonElement root, List<JsonElement> primitives, ReadOnlyMemory<byte>[] buffers)
+    {
         var vertexCount = 0;
         var indexCount = 0;
         foreach (var primitive in primitives)
@@ -32,51 +69,29 @@ public static partial class GltfModelReader
             builder.SkinVertices = new SkinVertex[vertexCount];
         }
 
-        var morphs = new MorphCollector();
-        var vertexStart = 0;
-        var indexStart = 0;
-        var mesh = 0;
-        var meshPrimitives = 0;
-        var meshVertexStart = 0;
-        var meshSubMeshStart = 0;
-        var order = GetMeshOrder(root);
-        foreach (var primitive in primitives)
+        return builder;
+    }
+
+    // Returns how many vertices and indices the primitive filled.
+    static (int Vertices, int Indices) ReadPrimitive(JsonElement root, JsonElement primitive,
+        ReadOnlyMemory<byte>[] buffers, ModelBuilder builder, int vertexStart, int indexStart)
+    {
+        var count = ReadVertices(root, primitive.GetProperty("attributes"), buffers,
+            builder.Vertices.AsSpan(vertexStart), out var bounds);
+        if (IsSkinned(primitive))
         {
-            if (meshPrimitives == 0)
-            {
-                meshVertexStart = vertexStart;
-                meshSubMeshStart = builder.SubMeshes.Count;
-            }
-
-            var count = ReadVertices(root, primitive.GetProperty("attributes"), buffers,
-                builder.Vertices.AsSpan(vertexStart), out var bounds);
-            if (IsSkinned(primitive))
-            {
-                ReadSkin(root, primitive.GetProperty("attributes"), buffers,
-                    builder.SkinVertices.AsSpan(vertexStart, count));
-            }
-
-            var indices = ReadIndices(root, primitive, buffers, builder.Indices.AsSpan(indexStart), vertexStart, count);
-            int? material = primitive.TryGetProperty("material", out var value) ? value.GetInt32() : null;
-            if (indices > 0)
-            {
-                builder.SubMeshes.Add(new SubMesh((uint)indexStart, (uint)indices, material, bounds));
-            }
-
-            vertexStart += count;
-            indexStart += indices;
-            if (++meshPrimitives == meshes[order[mesh]].GetProperty("primitives").GetArrayLength())
-            {
-                morphs.Add(root, meshes[order[mesh]], buffers, meshVertexStart, vertexStart - meshVertexStart,
-                    meshSubMeshStart, builder.SubMeshes.Count - meshSubMeshStart);
-                mesh++;
-                meshPrimitives = 0;
-            }
+            ReadSkin(root, primitive.GetProperty("attributes"), buffers,
+                builder.SkinVertices.AsSpan(vertexStart, count));
         }
 
-        builder.Morphs = [.. morphs.Meshes];
-        builder.MorphDeltas = [.. morphs.Deltas];
-        return builder;
+        var indices = ReadIndices(root, primitive, buffers, builder.Indices.AsSpan(indexStart), vertexStart, count);
+        int? material = primitive.TryGetProperty("material", out var value) ? value.GetInt32() : null;
+        if (indices > 0)
+        {
+            builder.SubMeshes.Add(new SubMesh((uint)indexStart, (uint)indices, material, bounds));
+        }
+
+        return (count, indices);
     }
 
     static List<JsonElement> CollectPrimitives(JsonElement root, JsonElement meshes)

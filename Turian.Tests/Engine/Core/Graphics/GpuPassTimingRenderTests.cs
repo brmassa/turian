@@ -37,8 +37,8 @@ public sealed class GpuPassTimingRenderTests(VulkanFixture fixture) : IClassFixt
 
         string[] order =
         [
-            "Uploads and culling", "Shadow maps", "Probe captures", "Geometry prepass", "Ambient occlusion",
-            "Reflections", "Main pass", "Decals", "Temporal antialiasing", "Bloom", "Display pass", "Readback copy",
+            "Uploads and culling", "Shadow maps", "Probe captures", "Geometry prepass", "Object motion",
+            "Ambient occlusion", "Reflections", "Main pass", "Decals", "Temporal antialiasing", "Bloom", "Display pass", "Readback copy",
         ];
         var indices = passes.Select(pass => Array.IndexOf(order, pass.Name)).ToArray();
         Assert.DoesNotContain(-1, indices);

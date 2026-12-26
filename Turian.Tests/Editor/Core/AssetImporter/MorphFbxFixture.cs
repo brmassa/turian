@@ -111,6 +111,50 @@ static class MorphFbxFixture
     internal static void Save(string path) => File.WriteAllText(path, Text);
 
     /// <summary>
+    /// Writes the face with normals, UVs, shape normals and a rotation pivot, which makes the importer add helper nodes.
+    /// </summary>
+    internal static void SavePivotedWithNormals(string path) => File.WriteAllText(path,
+        Regex.Replace(Text, @"(Normals: \*3 \{\s+a: )0,0,0", "${1}0,1,0")
+        .Replace("GeometryVersion: 124", """
+            GeometryVersion: 124
+                    LayerElementNormal: 0 {
+                        Version: 101
+                        Name: ""
+                        MappingInformationType: "ByPolygonVertex"
+                        ReferenceInformationType: "Direct"
+                        Normals: *9 {
+                            a: 0,0,1,0,0,1,0,0,1
+                        }
+                    }
+                    LayerElementUV: 0 {
+                        Version: 101
+                        Name: "UVChannel_1"
+                        MappingInformationType: "ByPolygonVertex"
+                        ReferenceInformationType: "Direct"
+                        UV: *6 {
+                            a: 0,0,1,0,0,1
+                        }
+                    }
+                    Layer: 0 {
+                        Version: 100
+                        LayerElement:  {
+                            Type: "LayerElementNormal"
+                            TypedIndex: 0
+                        }
+                        LayerElement:  {
+                            Type: "LayerElementUV"
+                            TypedIndex: 0
+                        }
+                    }
+            """, StringComparison.Ordinal)
+        .Replace("Version: 232", """
+            Version: 232
+                    Properties70:  {
+                        P: "RotationPivot", "Vector3D", "Vector", "",1,0,0
+                    }
+            """, StringComparison.Ordinal));
+
+    /// <summary>
     /// Writes the face as a quad that is concave at its third corner. Triangulation starts there, so the exporter's
     /// second joining of vertices reorders them.
     /// </summary>

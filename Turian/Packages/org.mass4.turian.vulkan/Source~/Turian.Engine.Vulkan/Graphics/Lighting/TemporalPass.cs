@@ -6,9 +6,9 @@ sealed class TemporalPass(Vulkan vulkan, Buffer[] uniforms, Sampler sampler) : I
     const int JitterPhases = 8;
     const float HistoryWeight = 0.9f;
 
-    readonly ScreenSpaceStage stage = new(vulkan, "temporal.comp.spv", uniforms, 12, DescriptorType.SampledImage,
+    readonly ScreenSpaceStage stage = new(vulkan, "temporal.comp.spv", uniforms, 16, DescriptorType.SampledImage,
         DescriptorType.SampledImage, DescriptorType.SampledImage, DescriptorType.Sampler,
-        DescriptorType.StorageImage);
+        DescriptorType.StorageImage, DescriptorType.SampledImage);
     int averaged;
 
     /// <summary>Where inside its pixels this frame samples the scene, in pixels from their middle.</summary>
@@ -24,7 +24,11 @@ sealed class TemporalPass(Vulkan vulkan, Buffer[] uniforms, Sampler sampler) : I
     }
 
     /// <summary>Resolves the scene, which is in its attachment layout, into the target's current image.</summary>
-    public void Record(SceneFrame frame, GpuImage depth)
+    /// <param name="frame">The frame.</param>
+    /// <param name="depth">Its depth, with one sample.</param>
+    /// <param name="motion">How far its surfaces moved.</param>
+    /// <param name="showsMotion">Whether to draw the motion instead of the scene.</param>
+    public void Record(SceneFrame frame, GpuImage depth, GpuImage motion, bool showsMotion)
     {
         var commandBuffer = frame.Info.CommandBuffer;
         var hdr = frame.Hdr;
@@ -36,10 +40,11 @@ sealed class TemporalPass(Vulkan vulkan, Buffer[] uniforms, Sampler sampler) : I
         [
             Sampled(hdr.Scene), Sampled(depth), Sampled(hdr.Previous), new DescriptorImageInfo { Sampler = sampler },
             new DescriptorImageInfo { ImageLayout = ImageLayout.General, ImageView = hdr.Current.View },
+            Sampled(motion),
         ]);
         // The first frames count evenly, so a new view is smooth after a few of them.
         var keep = Math.Min(HistoryWeight, averaged / (averaged + 1f));
-        stage.Push(commandBuffer, new TemporalPush(Jitter, keep));
+        stage.Push(commandBuffer, new TemporalPush(Jitter, keep, showsMotion ? 1f : 0f));
         stage.Dispatch(commandBuffer, frame.Slot, hdr.Extent);
     }
 
@@ -62,5 +67,5 @@ sealed class TemporalPass(Vulkan vulkan, Buffer[] uniforms, Sampler sampler) : I
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    readonly record struct TemporalPush(Vector2 Jitter, float Keep);
+    readonly record struct TemporalPush(Vector2 Jitter, float Keep, float ShowsMotion);
 }

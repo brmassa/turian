@@ -105,39 +105,7 @@ public partial class GltfModelImporter
             var samplers = animation.GetProperty("samplers");
             foreach (var channel in animation.GetProperty("channels").EnumerateArray())
             {
-                var target = channel.GetProperty("target");
-                var path = target.GetProperty("path").GetString();
-                AnimationTarget? property = path switch
-                {
-                    "translation" => AnimationTarget.Position,
-                    "rotation" => AnimationTarget.Orientation,
-                    "scale" => AnimationTarget.Scale,
-                    _ => null,
-                };
-                if ((property is null && path != "weights") || !target.TryGetProperty("node", out var node)
-                    || !hierarchy.NodeIndices.TryGetValue(node.GetInt32(), out var skeletonNode))
-                {
-                    continue;
-                }
-
-                var sampler = samplers[channel.GetProperty("sampler").GetInt32()];
-                var interpolation = sampler.TryGetProperty("interpolation", out var mode) ? mode.GetString() : null;
-                var how = interpolation switch
-                {
-                    "STEP" => AnimationInterpolation.Step,
-                    "CUBICSPLINE" => AnimationInterpolation.CubicSpline,
-                    _ => AnimationInterpolation.Linear,
-                };
-                var input = data.Floats(sampler.GetProperty("input").GetInt32());
-                var output = data.Floats(sampler.GetProperty("output").GetInt32());
-                if (property is { } animated)
-                {
-                    channels.Add(new(skeletonNode, animated, how, input, output));
-                }
-                else
-                {
-                    weights.AddRange(WeightChannels(root, node.GetInt32(), skeletonNode, how, input, output));
-                }
+                ReadChannel(root, data, hierarchy, samplers, channel, channels, weights);
             }
 
             var name = animation.TryGetProperty("name", out var value) ? value.GetString() : null;
@@ -149,6 +117,50 @@ public partial class GltfModelImporter
 
         return clips;
     }
+
+    // Adds the channel's keys, unless it drives something the engine does not animate or a node outside the scene.
+    static void ReadChannel(JsonElement root, GltfData data, Hierarchy hierarchy, JsonElement samplers,
+        JsonElement channel, List<ModelAnimationAssets.Channel> channels,
+        List<ModelAnimationAssets.WeightChannel> weights)
+    {
+        var target = channel.GetProperty("target");
+        var path = target.GetProperty("path").GetString();
+        var property = Animated(path);
+        if ((property is null && path != "weights") || !target.TryGetProperty("node", out var node)
+            || !hierarchy.NodeIndices.TryGetValue(node.GetInt32(), out var skeletonNode))
+        {
+            return;
+        }
+
+        var sampler = samplers[channel.GetProperty("sampler").GetInt32()];
+        var how = Interpolation(sampler);
+        var input = data.Floats(sampler.GetProperty("input").GetInt32());
+        var output = data.Floats(sampler.GetProperty("output").GetInt32());
+        if (property is { } animated)
+        {
+            channels.Add(new(skeletonNode, animated, how, input, output));
+        }
+        else
+        {
+            weights.AddRange(WeightChannels(root, node.GetInt32(), skeletonNode, how, input, output));
+        }
+    }
+
+    static AnimationTarget? Animated(string? path) => path switch
+    {
+        "translation" => AnimationTarget.Position,
+        "rotation" => AnimationTarget.Orientation,
+        "scale" => AnimationTarget.Scale,
+        _ => null,
+    };
+
+    static AnimationInterpolation Interpolation(JsonElement sampler) =>
+        (sampler.TryGetProperty("interpolation", out var mode) ? mode.GetString() : null) switch
+        {
+            "STEP" => AnimationInterpolation.Step,
+            "CUBICSPLINE" => AnimationInterpolation.CubicSpline,
+            _ => AnimationInterpolation.Linear,
+        };
 
     // The output holds every target's weight for each key; cubic keys hold all in-tangents, values, out-tangents.
     static IEnumerable<ModelAnimationAssets.WeightChannel> WeightChannels(JsonElement root, int node,
@@ -176,16 +188,19 @@ public partial class GltfModelImporter
         var names = TargetNames(mesh, count);
         for (var target = 0; target < count; target++)
         {
-            var track = new float[times.Length * parts];
-            for (var key = 0; key < times.Length; key++)
-            {
-                for (var part = 0; part < parts; part++)
-                {
-                    track[(key * parts) + part] = values[(((key * parts) + part) * count) + target];
-                }
-            }
-
-            yield return new(skeletonNode, names[target], interpolation, times, track);
+            yield return new(skeletonNode, names[target], interpolation, times,
+                Interleaved(values, target, count, times.Length * parts));
         }
+    }
+
+    static float[] Interleaved(float[] values, int target, int count, int length)
+    {
+        var track = new float[length];
+        for (var i = 0; i < track.Length; i++)
+        {
+            track[i] = values[(i * count) + target];
+        }
+
+        return track;
     }
 }

@@ -3114,6 +3114,11 @@
             "translation": "{Count, plural, one {# importação bake montada} other {# importações bake montadas}} a partir de bake twins em vez de importá-las"
         },
         {
+            "key": "Motion",
+            "source": "Motion",
+            "translation": "Movimento"
+        },
+        {
             "key": "Move",
             "source": "Move",
             "translation": "Mover",

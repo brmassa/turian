@@ -13,7 +13,8 @@ static class SkinnedGltfFixture
     /// Writes the glb. Without <paramref name="withMesh"/> it holds only the joints and the clip, as an
     /// animation-only file does.
     /// </summary>
-    internal static void Save(string path, bool withMesh = true, bool morphs = false, bool skinned = true)
+    internal static void Save(string path, bool withMesh = true, bool morphs = false, bool skinned = true,
+        int clips = 1, bool twin = false)
     {
         var binary = new MemoryStream();
         List<object> views = [];
@@ -90,6 +91,19 @@ static class SkinnedGltfFixture
         root["normalized"] = true;
         accessors[rotation] = root;
 
+        List<object> nodes =
+        [
+            new { name = "Root", children = new[] { 1 } },
+            new { name = "Tip", translation = new[] { 0, 1, 0 } },
+            !withMesh ? new { name = "Unused" }
+                : skinned ? new { name = "Body", mesh = 0, skin = 0 }
+                : new { name = "Body", mesh = 0 },
+        ];
+        if (twin)
+        {
+            nodes.Add(new { name = "Twin", mesh = 1, skin = 0 });
+        }
+
         var document = new Dictionary<string, object>
         {
             ["asset"] = new { version = "2.0" },
@@ -97,15 +111,8 @@ static class SkinnedGltfFixture
             ["bufferViews"] = views,
             ["accessors"] = accessors,
             ["scene"] = 0,
-            ["scenes"] = new[] { new { nodes = withMesh ? new[] { 0, 2 } : [0] } },
-            ["nodes"] = new object[]
-            {
-                new { name = "Root", children = new[] { 1 } },
-                new { name = "Tip", translation = new[] { 0, 1, 0 } },
-                !withMesh ? new { name = "Unused" }
-                    : skinned ? new { name = "Body", mesh = 0, skin = 0 }
-                    : new { name = "Body", mesh = 0 },
-            },
+            ["scenes"] = new[] { new { nodes = !withMesh ? [0] : twin ? new[] { 0, 2, 3 } : [0, 2] } },
+            ["nodes"] = nodes,
         };
         List<object> samplers =
         [
@@ -122,17 +129,13 @@ static class SkinnedGltfFixture
             channels.Add((4, 2, "weights"));
         }
 
-        document["animations"] = new[]
-        {
-            new
-            {
-                name = "Wave",
-                samplers,
-                channels = channels
-                    .Select(static c => new { sampler = c.Item1, target = new { node = c.Item2, path = c.Item3 } })
-                    .ToArray(),
-            },
-        };
+        var animated = channels
+            .Select(static c => new { sampler = c.Item1, target = new { node = c.Item2, path = c.Item3 } })
+            .ToArray();
+        document["animations"] = Enumerable.Range(0, clips)
+            .Select(i => new { name = i == 0 ? "Wave" : $"Wave {i}", samplers, channels = animated })
+            .ToArray();
+
         if (withMesh)
         {
             var attributes = new Dictionary<string, int> { ["POSITION"] = position };
@@ -159,7 +162,7 @@ static class SkinnedGltfFixture
                 mesh["extras"] = new { targetNames = new[] { "smile", "frown" } };
             }
 
-            document["meshes"] = new[] { mesh };
+            document["meshes"] = twin ? new[] { mesh, mesh } : [mesh];
         }
 
         var text = JsonSerializer.SerializeToUtf8Bytes(document);

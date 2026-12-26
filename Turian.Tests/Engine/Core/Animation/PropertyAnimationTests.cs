@@ -328,7 +328,14 @@ public class PropertyAnimationTests
             Member = "Single",
             Keys = [new PropertyKey()],
         };
-        var entry = Entry<On>(animator, missing, unknown, Single(4));
+        var absent = new PropertyTrack
+        {
+            ComponentType = TypeRegistry.GetIdOrThrow(typeof(LightComponent)),
+            Member = nameof(LightComponent.Intensity),
+            Keys = [new PropertyKey()],
+        };
+        var keyless = new PropertyTrack { ComponentType = missing.ComponentType, Member = "Single" };
+        var entry = Entry<On>(animator, missing, unknown, absent, keyless, Single(4));
         Play<On>(animator);
         var warnings = new Errors();
         using var factory = new LoggerFactory([warnings]);
@@ -344,7 +351,9 @@ public class PropertyAnimationTests
         }
 
         Assert.Equal(4, probe.Single);
-        Assert.Equal(2, warnings.Messages.Count);
+        Assert.Equal(3, warnings.Messages.Count);
+        Assert.Contains(warnings.Messages,
+            static m => m.Contains("is not on the target node", StringComparison.Ordinal));
         Assert.Contains(warnings.Messages, m => m.Contains("AnimatedProbe.Gone", StringComparison.Ordinal)
             && m.Contains(entry.PropertiesInstance!.Id.ToString(), StringComparison.Ordinal));
         Assert.Equal(2, entry.PropertiesInstance!.Validate().Count);

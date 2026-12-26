@@ -43,23 +43,7 @@ sealed partial class AssetPreviewView : IDisposable
         ArgumentNullException.ThrowIfNull(gui);
 
         var provider = asset is null ? null : catalog.GetProvider(asset.GetType());
-        if (provider is null || asset is null)
-        {
-            return;
-        }
-
-        // Built in the first pass, so both passes lay out the same controls.
-        if (gui.Pass == Pass.Pass1Build)
-        {
-            if (!EnsureService())
-            {
-                return;
-            }
-
-            root = SceneRoot(asset, provider);
-        }
-
-        if (service is null)
+        if (provider is null || asset is null || !Prepare(gui, asset, provider))
         {
             return;
         }
@@ -80,6 +64,22 @@ sealed partial class AssetPreviewView : IDisposable
         }
 
         DrawPlayback(gui);
+    }
+
+    // Built in the first pass, so both passes lay out the same controls.
+    bool Prepare(Gui gui, Asset asset, IAssetPreviewProvider provider)
+    {
+        if (gui.Pass == Pass.Pass1Build)
+        {
+            if (!EnsureService())
+            {
+                return false;
+            }
+
+            root = SceneRoot(asset, provider);
+        }
+
+        return service is not null;
     }
 
     bool EnsureService()
@@ -122,18 +122,28 @@ sealed partial class AssetPreviewView : IDisposable
         // Resize drops the overlay, so it is assigned after.
         svc.Resize(width, height);
         svc.OverlayTexture = texture;
-        if (scene is not null && provider is IScenePreviewProvider)
-        {
-            if (playback is { } state)
-            {
-                orbit.Frame(state.FramingBounds);
-            }
+        Aim(svc, provider, (float)width / height);
+        svc.Render(root, deltaTime);
+        DrawFrame(gui, rect, svc);
+    }
 
-            orbit.Apply(svc.Camera, (float)width / height);
+    void Aim(SceneViewerService svc, IAssetPreviewProvider provider, float aspect)
+    {
+        if (scene is null || provider is not IScenePreviewProvider)
+        {
+            return;
         }
 
-        svc.Render(root, deltaTime);
+        if (playback is { } state)
+        {
+            orbit.Frame(state.FramingBounds);
+        }
 
+        orbit.Apply(svc.Camera, aspect);
+    }
+
+    void DrawFrame(Gui gui, Rect rect, SceneViewerService svc)
+    {
         if (pixels.Length != svc.Width * svc.Height * 4)
         {
             pixels = new byte[svc.Width * svc.Height * 4];
@@ -167,24 +177,29 @@ sealed partial class AssetPreviewView : IDisposable
 
         if (reimported || sceneAssetId != asset.Id || sceneProviderType != provider.GetType())
         {
-            reimported = false;
-            if (sceneAssetId != asset.Id)
-            {
-                orbit.Reset();
-            }
-
-            scene?.OwnedResources?.Dispose();
-            var built = sceneProvider.BuildPreview(asset, vulkan, assets);
-            AssetPreviewServices.Initialize(built, vulkan, assets);
-            scene = built;
-            sceneAssetId = asset.Id;
-            sceneProviderType = provider.GetType();
-            playback = asset is ModelAsset ? ModelAnimationPreview.Create(built.Root, assets, asset.Id) : null;
-            pendingClip = null;
-            orbit.Frame(PreviewFraming.Bounds(built));
+            BuildScene(asset, sceneProvider);
         }
 
         return scene!.Value.Root;
+    }
+
+    void BuildScene(Asset asset, IScenePreviewProvider provider)
+    {
+        reimported = false;
+        if (sceneAssetId != asset.Id)
+        {
+            orbit.Reset();
+        }
+
+        scene?.OwnedResources?.Dispose();
+        var built = provider.BuildPreview(asset, vulkan, assets);
+        AssetPreviewServices.Initialize(built, vulkan, assets);
+        scene = built;
+        sceneAssetId = asset.Id;
+        sceneProviderType = provider.GetType();
+        playback = asset is ModelAsset ? ModelAnimationPreview.Create(built.Root, assets, asset.Id) : null;
+        pendingClip = null;
+        orbit.Frame(PreviewFraming.Bounds(built));
     }
 
     void OnReimported(Guid assetId)

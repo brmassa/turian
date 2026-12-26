@@ -78,17 +78,7 @@ public static class AnimationSampler
         var cubic = interpolation == AnimationInterpolation.CubicSpline;
         var stride = cubic ? width * 3 : width;
         var first = valueStart + (cubic ? width : 0);
-        var key = 0;
-        if (time >= times[^1])
-        {
-            key = times.Length - 1;
-        }
-        else if (time > times[0])
-        {
-            key = times.BinarySearch(time);
-            key = key < 0 ? ~key - 1 : key;
-        }
-
+        var key = FindKey(times, time);
         var from = Load(clip.Values, first + (key * stride), width);
         if (interpolation == AnimationInterpolation.Step || key == times.Length - 1 || time <= times[key])
         {
@@ -98,17 +88,39 @@ public static class AnimationSampler
         var span = times[key + 1] - times[key];
         var u = (time - times[key]) / span;
         var to = Load(clip.Values, first + ((key + 1) * stride), width);
-        if (cubic)
+        if (!cubic)
         {
-            var outTangent = Load(clip.Values, first + (key * stride) + width, width);
-            var inTangent = Load(clip.Values, first + ((key + 1) * stride) - width, width);
-            var u2 = u * u;
-            var u3 = u2 * u;
-            var result = (((2 * u3) - (3 * u2) + 1) * from) + ((u3 - (2 * u2) + u) * span * outTangent)
-                + (((-2 * u3) + (3 * u2)) * to) + ((u3 - u2) * span * inTangent);
-            return width == 4 ? Vector4.Normalize(result) : result;
+            return Linear(from, to, u, width);
         }
 
+        var outTangent = Load(clip.Values, first + (key * stride) + width, width);
+        var inTangent = Load(clip.Values, first + ((key + 1) * stride) - width, width);
+        var u2 = u * u;
+        var u3 = u2 * u;
+        var result = (((2 * u3) - (3 * u2) + 1) * from) + ((u3 - (2 * u2) + u) * span * outTangent)
+            + (((-2 * u3) + (3 * u2)) * to) + ((u3 - u2) * span * inTangent);
+        return width == 4 ? Vector4.Normalize(result) : result;
+    }
+
+    // The last key at or before the time, or the first one when the time is before them all.
+    static int FindKey(ReadOnlySpan<float> times, float time)
+    {
+        if (time >= times[^1])
+        {
+            return times.Length - 1;
+        }
+
+        if (!(time > times[0]))
+        {
+            return 0;
+        }
+
+        var key = times.BinarySearch(time);
+        return key < 0 ? ~key - 1 : key;
+    }
+
+    static Vector4 Linear(Vector4 from, Vector4 to, float u, int width)
+    {
         if (width != 4)
         {
             return Vector4.Lerp(from, to, u);

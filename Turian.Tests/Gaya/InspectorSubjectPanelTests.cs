@@ -317,4 +317,24 @@ public sealed class InspectorSubjectPanelTests
         Assert.False(host.Panel.Locked);
         Assert.Equal(0, subject.Listeners);
     }
+
+    /// <summary>A model's import settings offer the bones of the skeleton its own import made.</summary>
+    [Fact]
+    public void ImportSettingsFindTheirModelsSkeleton()
+    {
+        using var rig = new SkinnedModelRig();
+        var model = new ModelAsset { Id = Guid.NewGuid() };
+        var skeletonId = AssetIdFactory.Derive(model.Id, "skeleton");
+        rig.Register(new SkeletonAsset { Id = skeletonId, Names = ["n"], Parents = [-1], Rest = [Transform.Identity] });
+        var settings = new ModelImportSettings();
+        var panel = RuntimeHelpers.GetUninitializedObject(typeof(InspectorPanel));
+        void Set(string name, object value) => typeof(InspectorPanel)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(panel, value);
+        Set("<database>P", rig.Database);
+        Set("frameAssets", new[] { new AssetInspection(model, "model.glb", settings, "model", false) });
+        var find = typeof(InspectorPanel).GetMethod("ModelSkeleton", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        Assert.Equal(["n"], Assert.IsType<SkeletonAsset>(find.Invoke(panel, [settings])).Names);
+        Assert.Null(find.Invoke(panel, [new ModelImportSettings()]));
+    }
 }

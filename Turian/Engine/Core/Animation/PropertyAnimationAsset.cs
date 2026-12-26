@@ -115,6 +115,27 @@ public class PropertyTrack
     // Cubic tangents and both neighbours are found without sorting, so keys may be in any order.
     internal Vector4 Evaluate(float time, bool step, bool rotation)
     {
+        var (before, after) = Around(time);
+        if (before is null || after is null)
+        {
+            return (before ?? after)!.Value;
+        }
+
+        if (step || Interpolation == AnimationInterpolation.Step)
+        {
+            return before.Value;
+        }
+
+        var span = after.Time - before.Time;
+        var t = (time - before.Time) / span;
+        return Interpolation == AnimationInterpolation.Linear
+            ? Linear(before, after, t, rotation)
+            : Cubic(before, after, t, span, rotation);
+    }
+
+    // The latest key at or before the time and the earliest one after it.
+    (PropertyKey? Before, PropertyKey? After) Around(float time)
+    {
         PropertyKey? before = null;
         PropertyKey? after = null;
         for (var i = 0; i < Keys.Count; i++)
@@ -130,25 +151,15 @@ public class PropertyTrack
             }
         }
 
-        if (before is null || after is null)
-        {
-            return (before ?? after)!.Value;
-        }
+        return (before, after);
+    }
 
-        if (step || Interpolation == AnimationInterpolation.Step)
-        {
-            return before.Value;
-        }
+    static Vector4 Linear(PropertyKey before, PropertyKey after, float t, bool rotation) => rotation
+        ? Pack(Quaternion.Slerp(Unpack(before.Value), Unpack(after.Value), t))
+        : Vector4.Lerp(before.Value, after.Value, t);
 
-        var span = after.Time - before.Time;
-        var t = (time - before.Time) / span;
-        if (Interpolation == AnimationInterpolation.Linear)
-        {
-            return rotation
-                ? Pack(Quaternion.Slerp(Unpack(before.Value), Unpack(after.Value), t))
-                : Vector4.Lerp(before.Value, after.Value, t);
-        }
-
+    static Vector4 Cubic(PropertyKey before, PropertyKey after, float t, float span, bool rotation)
+    {
         var t2 = t * t;
         var t3 = t2 * t;
         var value = (before.Value * ((2 * t3) - (3 * t2) + 1))

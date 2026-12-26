@@ -5,16 +5,26 @@ namespace Turian.Tests;
 /// <summary>Checks body parts set by hand, incomplete guesses and Rigify names.</summary>
 public class HumanoidBoneMapTests
 {
-    // Legs hang under the hips, or beside them as some exports have it.
-    static string Rigify(bool beside)
+    // The limbs hang under the spine, or beside it and before it as Rigify's own bones export; controls add the plain
+    // names of the bones an animator drags.
+    internal static (string[] Names, int[] Parents) Rigify(bool beside, bool controls = false)
     {
-        var depth = beside ? 1 : 2;
-        var leg = $"{depth}:DEF-thigh.L {depth + 1}:DEF-shin.L {depth + 2}:DEF-foot.L {depth + 3}:DEF-toe.L";
-        return "0:rig 1:DEF-spine 2:DEF-spine.001 3:DEF-spine.002 4:DEF-spine.003 "
-            + "5:DEF-shoulder.L 6:DEF-upper_arm.L 7:DEF-forearm.L 8:DEF-hand.L 9:DEF-f_index.01.L "
-            + "5:DEF-shoulder.R 6:DEF-upper_arm.R 7:DEF-forearm.R 8:DEF-hand.R "
-            + "5:DEF-spine.004 6:DEF-spine.005 7:DEF-spine.006 "
-            + $"{leg} {leg.Replace(".L", ".R", StringComparison.Ordinal)}";
+        static string Under(int depth, params string[] names) =>
+            string.Join(' ', names.Select((name, i) => $"{depth + i}:DEF-{name}")) + " ";
+
+        static string Arm(int depth, string side) => Under(depth, "shoulder" + side)
+            + Under(depth + (depth > 1 ? 1 : 0), "upper_arm" + side, "upper_arm" + side + ".001", "forearm" + side,
+                "hand" + side, "f_index.01" + side);
+
+        static string Leg(int depth, string side) =>
+            Under(depth, "thigh" + side, "thigh" + side + ".001", "shin" + side, "foot" + side, "toe" + side);
+
+        var spine = Under(1, "spine", "spine.001", "spine.002", "spine.003");
+        var neck = Under(5, "spine.004", "spine.005", "spine.006");
+        var plain = controls ? "1:hips 2:chest 3:head 3:shoulder.L 3:shoulder.R 2:thigh.L " : string.Empty;
+        return Tree(("0:rig " + plain + (beside
+            ? Arm(1, ".L") + Arm(1, ".R") + Leg(1, ".L") + Leg(1, ".R") + Under(1, "jaw") + spine + neck
+            : spine + Arm(5, ".L") + Arm(5, ".R") + neck + Under(8, "jaw") + Leg(2, ".L") + Leg(2, ".R"))).Trim());
     }
 
     static HumanoidBoneOverride Set(HumanoidBone bone, string node) => new() { Bone = bone, Node = node };
@@ -24,11 +34,12 @@ public class HumanoidBoneMapTests
 
     /// <summary>A plain Rigify deform rig is a humanoid with no help.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RigifyIsDetected(bool beside)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void RigifyIsDetected(bool beside, bool controls)
     {
-        var (names, parents) = Tree(Rigify(beside));
+        var (names, parents) = Rigify(beside, controls);
 
         var bones = HumanoidMapper.Detect(names, parents);
 
@@ -47,7 +58,8 @@ public class HumanoidBoneMapTests
     [Fact]
     public void OverridesSeedTheGuess()
     {
-        var (names, parents) = Tree(Rigify(false).Replace("DEF-", "", StringComparison.Ordinal));
+        var (names, parents) = Rigify(false);
+        names = [.. names.Select(static name => name.Replace("DEF-", "", StringComparison.Ordinal))];
         Assert.Empty(HumanoidMapper.Detect(names, parents));
         Assert.Contains(HumanoidBone.Hips, HumanoidMapper.Missing(HumanoidMapper.Guess(names, parents, [])));
 
@@ -64,7 +76,7 @@ public class HumanoidBoneMapTests
     [Fact]
     public void NoneAndUnknownOverrides()
     {
-        var (names, parents) = Tree(Rigify(false));
+        var (names, parents) = Rigify(false);
 
         var bones = HumanoidMapper.Guess(names, parents,
         [

@@ -25,11 +25,17 @@ public sealed class ModelAnimationImportTests : IDisposable
     }
 
     // Assimp's own exporter turns the glb into the ASCII FBX under test.
-    unsafe string Fbx()
+    unsafe string Fbx(bool twin = false)
     {
         var path = Path.Combine(folder, "rig.fbx");
         var api = AssimpModelConverter.Api;
-        var scene = api.ImportFile(Glb(), 0u);
+        var glb = Glb();
+        if (twin)
+        {
+            SkinnedGltfFixture.Save(glb, twin: true);
+        }
+
+        var scene = api.ImportFile(glb, 0u);
         try
         {
             Assert.Equal(Silk.NET.Assimp.Return.Success, api.ExportScene(scene, "fbxa", path, 0));
@@ -220,5 +226,21 @@ public sealed class ModelAnimationImportTests : IDisposable
         Assert.Equal(clip.Id, root.GetComponent<AnimatorComponent>()!.Clip!.AssetId);
         var model = GltfModelReader.Load(Path.Combine(cache, "primary.glb"));
         Assert.Equal(model.Vertices.Length, model.SkinVertices.Length);
+    }
+
+    /// <summary>Meshes bound to the same joints in the same pose share one skin.</summary>
+    [Fact]
+    public void Fbx_MeshesWithTheSameBindsShareASkin()
+    {
+        var path = Fbx(twin: true);
+        var importer = new FbxModelImporter();
+        importer.ImportToCache(new ModelImportAsset(), path,
+            Directory.CreateDirectory(Path.Combine(folder, "cache")).FullName);
+
+        var skin = Children(importer, path).OfType<SkinAsset>().Single();
+
+        Assert.Equal(new Bounds(Vector3.Zero, new Vector3(1f, 1f, 0f)), skin.JointBounds[1]);
+        Assert.Equal(2, Walk(PrefabOf(importer, path))
+            .Count(static node => node.GetComponent<SkinnedModelComponent>() is not null));
     }
 }

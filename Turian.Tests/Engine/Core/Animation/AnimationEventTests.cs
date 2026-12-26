@@ -206,4 +206,23 @@ public partial class AnimationEventTests
             Heard?.Invoke(e);
         }
     }
+
+    /// <summary>An event is matched by either form of its identity, and a step without length has one empty pass.
+    /// </summary>
+    [Fact]
+    public void EventsAndStepsMatchTheirEdges()
+    {
+        var (animator, _, _) = Rig();
+        var id = TypeRegistry.GetIdOrThrow(typeof(Step));
+        var raised = new AnimationEvent(animator, id, null, Guid.Empty, 0);
+        Assert.True(raised.Is<Step>());
+        Assert.True(raised.Is(new AnimationEventAsset { Id = id }));
+        Assert.False(raised.Is(new AnimationEventAsset { Id = Guid.NewGuid() }));
+
+        Span<(float From, float To)> passes = stackalloc (float, float)[AnimationStep.MaxPasses];
+        Assert.Equal(1, new AnimationStep(1, 1).Split(0, true, passes));
+        Assert.Equal((0f, 0f), passes[0]);
+        Assert.Equal(1, new AnimationStep(1, 5).Split(2, false, passes));
+        Assert.Equal((1f, 2f), passes[0]);
+    }
 }

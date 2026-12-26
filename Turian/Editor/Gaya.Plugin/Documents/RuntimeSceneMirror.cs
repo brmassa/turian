@@ -64,11 +64,7 @@ sealed partial class RuntimeSceneMirror : IDisposable
     {
         if (!session.IsActive || session.SessionId != sessionId)
         {
-            Hide(keepSelection: true);
-            sessionId = session.SessionId;
-            Drop();
-            DropPoses();
-            (baseline, mirror, received, request, wait, failed) = ("", null, null, null, Interval, false);
+            Restart();
         }
 
         if (!Plays(documents.Active))
@@ -83,21 +79,35 @@ sealed partial class RuntimeSceneMirror : IDisposable
             Track(edited);
         }
 
+        Answer();
+        TickPoses();
+        if (IsDue())
+        {
+            Send();
+        }
+    }
+
+    void Restart()
+    {
+        Hide(keepSelection: true);
+        sessionId = session.SessionId;
+        Drop();
+        DropPoses();
+        (baseline, mirror, received, request, wait, failed) = ("", null, null, null, Interval, false);
+    }
+
+    void Answer()
+    {
         if (request is { IsCompleted: true } answered)
         {
             request = null;
             Receive(answered);
         }
-
-        TickPoses();
-
-        // A newly selected node gets its live values at once.
-        if (request is null && session.IsReady
-            && (Stopwatch.GetElapsedTime(requested) >= wait || !Selected.SequenceEqual(sentSelection)))
-        {
-            Send();
-        }
     }
+
+    // A newly selected node gets its live values at once.
+    bool IsDue() => request is null && session.IsReady
+        && (Stopwatch.GetElapsedTime(requested) >= wait || !Selected.SequenceEqual(sentSelection));
 
     // The selection is left alone: the selection memory records it before this tab goes, and restores it after.
     void OnActiveChanged(IDocument? document)
@@ -201,11 +211,14 @@ sealed partial class RuntimeSceneMirror : IDisposable
         var split = Array.IndexOf(answer, (byte)'\n');
         var values = Serializer.ParseNode(Encoding.UTF8.GetString(answer, 0, split)) as JsonObject;
         var scene = answer[(split + 1)..];
-        if (scene.AsSpan().SequenceEqual("null"u8) || scene.AsSpan().SequenceEqual(last))
-        {
-            return new Reply(values);
-        }
+        return IsNews(scene, last) ? Read(values, scene, sent, loader) : new Reply(values);
+    }
 
+    static bool IsNews(byte[] scene, byte[]? last) =>
+        !scene.AsSpan().SequenceEqual("null"u8) && !scene.AsSpan().SequenceEqual(last);
+
+    static Reply Read(JsonObject? values, byte[] scene, string sent, IAssetLoader loader)
+    {
         var incoming = Serializer.LoadData<Node>(Encoding.UTF8.GetString(scene), loader)
             ?? throw new InvalidDataException("The running scene is empty.");
         // Written before Sync takes the incoming objects apart, as this side would write the mirror afterwards.
@@ -221,40 +234,8 @@ sealed partial class RuntimeSceneMirror : IDisposable
         try
         {
             var reply = answered.GetAwaiter().GetResult();
-            // An edit made since the request is newer than the answer; the next request carries it.
-            if (reply.Incoming is { } incoming && (mirror is null || sceneTree.RuntimeEdits == sentEdits))
-            {
-                if (mirror is null || mirror.Id != incoming.Id)
-                {
-                    streamed.Clear();
-                    weights.Clear();
-                    Open(incoming);
-                    baseline = Text(incoming);
-                }
-                else
-                {
-                    if (reply.Changed is { } changed)
-                    {
-                        Update(mirror, incoming, changed);
-                        ReapplyPoses();
-                    }
-
-                    baseline = reply.Snapshot!;
-                }
-
-                received = reply.Scene;
-            }
-
-            if (reply.Values is { } values)
-            {
-                foreach (var node in inspector.SelectedNodes)
-                {
-                    foreach (var target in node.Components.Cast<IdObject>().Prepend(node))
-                    {
-                        LiveValues.Update(target, values);
-                    }
-                }
-            }
+            ShowScene(reply);
+            ShowValues(reply.Values);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -268,6 +249,56 @@ sealed partial class RuntimeSceneMirror : IDisposable
         // shortcut: a sync uses the UI thread, so big scenes refresh less often to stay under a tenth of it.
         var cost = sendCost + Stopwatch.GetElapsedTime(started);
         wait = TimeSpan.FromTicks(Math.Max(Interval.Ticks, cost.Ticks * 10));
+    }
+
+    void ShowScene(Reply reply)
+    {
+        // An edit made since the request is newer than the answer; the next request carries it.
+        if (reply.Incoming is not { } incoming || (mirror is not null && sceneTree.RuntimeEdits != sentEdits))
+        {
+            return;
+        }
+
+        if (mirror is null || mirror.Id != incoming.Id)
+        {
+            streamed.Clear();
+            weights.Clear();
+            Open(incoming);
+            baseline = Text(incoming);
+        }
+        else
+        {
+            Refresh(mirror, incoming, reply);
+        }
+
+        received = reply.Scene;
+    }
+
+    void Refresh(Node shown, Node incoming, Reply reply)
+    {
+        if (reply.Changed is { } changed)
+        {
+            Update(shown, incoming, changed);
+            ReapplyPoses();
+        }
+
+        baseline = reply.Snapshot!;
+    }
+
+    void ShowValues(JsonObject? values)
+    {
+        if (values is null)
+        {
+            return;
+        }
+
+        foreach (var node in inspector.SelectedNodes)
+        {
+            foreach (var target in node.Components.Cast<IdObject>().Prepend(node))
+            {
+                LiveValues.Update(target, values);
+            }
+        }
     }
 
     // Loaded as the edited scene was, so nothing runs here that opening a scene would not.

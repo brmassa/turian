@@ -235,7 +235,7 @@ public class AnimationConstraintTests
         Near(Vector3.UnitX, Vector3.Transform(Vector3.UnitY, lamp.GlobalTransform.Orientation));
     }
 
-    // Ground given by a height and normal at each place; the character's own collider is hit first.
+    // Ground given by a height and normal at each place; the character's own collider and a trigger are hit first.
     static IPhysicsQueries GroundOf(Node root, Func<Vector3, float> height, Vector3 normal)
     {
         var physics = Substitute.For<IPhysicsQueries>();
@@ -245,9 +245,10 @@ public class AnimationConstraintTests
             var (ray, most) = (call.Arg<Ray>(), call.Arg<float>());
             var distance = ray.Origin.Y - height(ray.Origin);
             var own = new PhysicsHit(root.Children[0], ray.Origin, Vector3.UnitX, 0.01f);
+            var zone = new PhysicsHit(floor, ray.Origin, Vector3.UnitY, 0.02f) { IsTrigger = true };
             return distance >= 0 && distance <= most
-                ? [own, new PhysicsHit(floor, ray.GetPoint(distance), normal, distance)]
-                : [own];
+                ? [own, zone, new PhysicsHit(floor, ray.GetPoint(distance), normal, distance)]
+                : [own, zone];
         });
         return physics;
     }
@@ -430,5 +431,29 @@ public class AnimationConstraintTests
                 }
             }
         }));
+    }
+
+    /// <summary>A constraint without its nodes, or whose root is gone, and an inactive node change nothing.</summary>
+    [Fact]
+    public void ConstraintsWithoutTheirNodesDoNothing()
+    {
+        var (root, upper, _, hand) = Arm();
+        var gone = Add(root, Vector3.UnitX, "gone");
+        var spring = new SpringBoneComponent { Root = gone };
+        root.AddComponent(spring);
+        root.AddComponent(new TwoBoneIkComponent { Tip = hand });
+        var idle = Add(root, Vector3.UnitY, "idle");
+        idle.AddComponent(new TwoBoneIkComponent { Tip = hand, Target = gone });
+        var run = Loop(root);
+        idle.IsActive = false;
+        gone.DestroyImmediate();
+        var before = upper.Transform;
+
+        run(dt);
+        spring.Root = null;
+        root.IsActive = false;
+        run(dt);
+
+        Assert.Equal(before, upper.Transform);
     }
 }

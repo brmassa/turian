@@ -101,16 +101,28 @@ sealed unsafe class SkinningPass : IDisposable
     /// <summary>Dispatches every visible instance; must be recorded outside a render pass.</summary>
     /// <param name="commandBuffer">The frame's command buffer.</param>
     /// <param name="frame">The frame slot.</param>
-    public void Record(CommandBuffer commandBuffer, int frame)
+    /// <param name="keepsPrevious">Whether models that change their pose keep the vertices of the previous frame.</param>
+    public void Record(CommandBuffer commandBuffer, int frame, bool keepsPrevious)
     {
         if (Visible.Count == 0)
         {
             return;
         }
 
-        // The previous frame may still be reading the vertices this one overwrites.
-        Barrier(commandBuffer, PipelineStageFlags.VertexInputBit, PipelineStageFlags.ComputeShaderBit, 0,
-            AccessFlags.ShaderWriteBit);
+        if (keepsPrevious)
+        {
+            Barrier(commandBuffer, PipelineStageFlags.VertexInputBit | PipelineStageFlags.ComputeShaderBit,
+                PipelineStageFlags.TransferBit, AccessFlags.ShaderWriteBit,
+                AccessFlags.TransferReadBit | AccessFlags.TransferWriteBit);
+            foreach (var instance in Visible)
+            {
+                instance.KeepPrevious(commandBuffer);
+            }
+        }
+
+        // The previous frame and the copies may still be reading the vertices this one overwrites.
+        Barrier(commandBuffer, PipelineStageFlags.VertexInputBit | PipelineStageFlags.TransferBit,
+            PipelineStageFlags.ComputeShaderBit, 0, AccessFlags.ShaderWriteBit);
         vulkan.Vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Compute, pipeline);
         var push = stackalloc uint[]
         {
@@ -120,6 +132,7 @@ sealed unsafe class SkinningPass : IDisposable
         foreach (var instance in Visible)
         {
             var set = instance.Upload(frame);
+            instance.Posed = (instance.LastSeen, instance.PoseVersion);
             vulkan.Vk.CmdBindDescriptorSets(commandBuffer, PipelineBindPoint.Compute, pipelineLayout, 0, 1, in set,
                 0, null);
             push[0] = instance.First;
@@ -133,8 +146,9 @@ sealed unsafe class SkinningPass : IDisposable
             vulkan.Vk.CmdDispatch(commandBuffer, (push[1] + groupSize - 1) / groupSize, 1, 1);
         }
 
-        Barrier(commandBuffer, PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.VertexInputBit,
-            AccessFlags.ShaderWriteBit, AccessFlags.VertexAttributeReadBit);
+        Barrier(commandBuffer, PipelineStageFlags.ComputeShaderBit | PipelineStageFlags.TransferBit,
+            PipelineStageFlags.VertexInputBit, AccessFlags.ShaderWriteBit | AccessFlags.TransferWriteBit,
+            AccessFlags.VertexAttributeReadBit);
     }
 
     /// <summary>Releases everything; the caller has waited for the device to go idle.</summary>

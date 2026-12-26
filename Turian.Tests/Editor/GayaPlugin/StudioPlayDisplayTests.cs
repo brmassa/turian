@@ -104,6 +104,66 @@ public sealed class StudioPlayDisplayTests(VulkanFixture vulkan) : IClassFixture
         });
     }
 
+    const string EchoProbeSource = """
+        namespace Usercode;
+        public sealed class EchoProbe : Component
+        {
+            [InjectService, System.Text.Json.Serialization.JsonIgnore]
+            public IInputSource? Input { get; private set; }
+
+            public int Frames { get; private set; }
+
+            public override void OnUpdate(float deltaTime)
+            {
+                Frames++;
+                if (Input?.TypedText is { Length: > 0 } typed)
+                {
+                    Input.SetClipboardText(typed);
+                }
+            }
+        }
+        """;
+
+    /// <summary>Typed text reaches the game and its clipboard writes come back; a resize changes the frames, and a
+    /// step runs one frame of a paused game.</summary>
+    [Fact]
+    public async Task TextResizeAndStepReachTheGame()
+    {
+        await Run("echo", static async (session, project, token) =>
+        {
+            var probe = Guid.NewGuid();
+            StudioPlayE2E.WriteScript(project, "EchoProbe.cs", probe, EchoProbeSource);
+            await StudioPlayE2E.StartAsync(session, project, StudioPlayE2E.SceneJson("Echo", probe), token);
+            await StudioPlayE2E.WaitForFrameAsync(session, token);
+
+            await session.SendTextAsync("hello");
+            List<string> copied = [];
+            while (copied.Count == 0)
+            {
+                await Task.Delay(100, token);
+                session.ApplyClipboardWrites(copied.Add, inputCaptured: true);
+            }
+
+            Assert.Equal("hello", copied[0]);
+
+            await session.ResizeAsync(200, 300);
+            while ((await StudioPlayE2E.WaitForFrameAsync(session, token)).Width != 200) { }
+
+            await session.SetPausedAsync(true);
+            var paused = StudioPlayE2E.Member(await StudioPlayE2E.RunningSceneAsync(session, token), "Frames", 0);
+            await session.StepAsync();
+            int stepped;
+            do
+            {
+                await Task.Delay(100, token);
+                stepped = StudioPlayE2E.Member(await StudioPlayE2E.RunningSceneAsync(session, token), "Frames", 0);
+            }
+            while (stepped == paused);
+
+            Assert.Equal(paused + 1, stepped);
+        });
+    }
+
     async Task Run(string name, Func<StudioPlayProcessSession, string, CancellationToken, Task> body)
     {
         if (!vulkan.Available)

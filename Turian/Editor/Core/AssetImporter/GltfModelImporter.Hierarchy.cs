@@ -58,19 +58,10 @@ public partial class GltfModelImporter
     /// <summary>Walks the default scene like <see cref="GltfModelReader"/>, or returns null when the file has no scene graph.</summary>
     static Hierarchy? BuildHierarchy(Guid parentAssetId, string filePath, JsonElement root)
     {
-        var hasMeshes = root.TryGetProperty("meshes", out var meshes) && meshes.GetArrayLength() > 0;
-        var animated = root.TryGetProperty("animations", out var animations) && animations.GetArrayLength() > 0;
-        if ((!hasMeshes && !animated)
-            || !root.TryGetProperty("scenes", out var scenes) || scenes.GetArrayLength() == 0
+        var hasMeshes = TryGetItems(root, "meshes", out var meshes);
+        var animated = TryGetItems(root, "animations", out _);
+        if ((!hasMeshes && !animated) || SceneRoots(root) is not { } roots
             || !root.TryGetProperty("nodes", out var nodes))
-        {
-            return null;
-        }
-
-        // Validates node and mesh indices and cycles, so the walk below cannot fail or recurse forever.
-        GltfModelReader.GetMeshOrder(root);
-        var scene = scenes[root.TryGetProperty("scene", out var index) ? index.GetInt32() : 0];
-        if (!scene.TryGetProperty("nodes", out var roots) || roots.GetArrayLength() == 0)
         {
             return null;
         }
@@ -89,6 +80,23 @@ public partial class GltfModelImporter
             : null;
         return new Hierarchy(walker.Meshes, container, skeleton, walker.NodeIndices, usedSkins);
     }
+
+    // The default scene's root nodes, or null when there are none.
+    static JsonElement? SceneRoots(JsonElement root)
+    {
+        if (!TryGetItems(root, "scenes", out var scenes) || !root.TryGetProperty("nodes", out _))
+        {
+            return null;
+        }
+
+        // Validates node and mesh indices and cycles, so the walk cannot fail or recurse forever.
+        GltfModelReader.GetMeshOrder(root);
+        var scene = scenes[root.TryGetProperty("scene", out var index) ? index.GetInt32() : 0];
+        return TryGetItems(scene, "nodes", out var roots) ? roots : null;
+    }
+
+    static bool TryGetItems(JsonElement element, string name, out JsonElement items) =>
+        element.TryGetProperty(name, out items) && items.GetArrayLength() > 0;
 
     sealed record Hierarchy(
         List<MeshAsset> Meshes,
@@ -137,19 +145,7 @@ public partial class GltfModelImporter
             Names.Add(node.Name);
             Parents.Add(parent);
             Rest.Add(node.Transform);
-            if (source.TryGetProperty("mesh", out var mesh) && AddMesh(mesh.GetInt32()) is { } asset)
-            {
-                AddMorphTargets(asset, source, meshes[mesh.GetInt32()]);
-                if (source.TryGetProperty("skin", out var skin) && HasJoints(mesh.GetInt32()))
-                {
-                    skinned.Add((node, asset, skin.GetInt32()));
-                }
-                else
-                {
-                    AddUnskinned(node, asset);
-                }
-            }
-
+            AttachMesh(node, source);
             if (source.TryGetProperty("children", out var children))
             {
                 foreach (var child in children.EnumerateArray())
@@ -159,6 +155,25 @@ public partial class GltfModelImporter
             }
 
             return node;
+        }
+
+        // A skinned mesh waits until every joint is known.
+        void AttachMesh(Node node, JsonElement source)
+        {
+            if (!source.TryGetProperty("mesh", out var mesh) || AddMesh(mesh.GetInt32()) is not { } asset)
+            {
+                return;
+            }
+
+            AddMorphTargets(asset, source, meshes[mesh.GetInt32()]);
+            if (source.TryGetProperty("skin", out var skin) && HasJoints(mesh.GetInt32()))
+            {
+                skinned.Add((node, asset, skin.GetInt32()));
+            }
+            else
+            {
+                AddUnskinned(node, asset);
+            }
         }
 
         /// <summary>

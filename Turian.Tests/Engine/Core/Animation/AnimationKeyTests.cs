@@ -189,4 +189,17 @@ public class AnimationKeyTests
         {
         }
     }
+
+    /// <summary>A set forgets its lookup on a reset, so entries added without notice are then found.</summary>
+    [Fact]
+    public void ResettingASetDropsItsLookup()
+    {
+        var set = new AnimationSetAsset();
+        Assert.Null(set.Find<Walking>());
+        set.Add<Walking>(new AssetReference<AnimationClipAsset>(Guid.NewGuid()));
+
+        set.ResetRuntime();
+
+        Assert.NotNull(set.Find<Walking>());
+    }
 }

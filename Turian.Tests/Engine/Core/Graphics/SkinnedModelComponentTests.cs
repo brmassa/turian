@@ -78,6 +78,46 @@ public sealed class SkinnedModelComponentTests
         Assert.Equal(0.5f, component.ComputePosedBounds().Max.X, 1e-4f);
     }
 
+    /// <summary>Without a set root, joints are found under the nearest animator, else under the top node.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void JointsAreFoundFromTheDefaultRoot(bool animated)
+    {
+        using var rig = new SkinnedModelRig();
+        var component = rig.AddStrip(new Node(), null, Vector3.Zero);
+        var holder = component.SkeletonRoot!;
+        component.SkeletonRoot = null;
+        if (animated)
+        {
+            holder.AddComponent(new AnimatorComponent());
+        }
+        else
+        {
+            holder.Parent = null;
+        }
+
+        Assert.True(component.TryBind());
+        var matrices = new Matrix4x4[2];
+        SkinnedModelRigJoint(holder).Position = new Vector3(0f, 1f, 0f);
+        component.WriteJointMatrices(matrices);
+
+        Assert.Equal(1f, matrices[1].Translation.Y, 1e-4f);
+    }
+
+    static Node SkinnedModelRigJoint(Node holder) => holder.Children[0].Children[0];
+
+    /// <summary>A component without an asset database stays unbound.</summary>
+    [Fact]
+    public void WithoutAssetsNothingBinds()
+    {
+        var component = new SkinnedModelComponent { Skin = new AssetReference<SkinAsset>(Guid.NewGuid()) };
+        new Node { Name = "loose" }.AddComponent(component);
+
+        Assert.False(component.TryBind());
+        Assert.Equal(0, component.JointCount);
+    }
+
     /// <summary>The C# layout the skinning shader reads as raw words.</summary>
     [Fact]
     public void SkinVertexIsSixWords() => Assert.Equal(24, Unsafe.SizeOf<SkinVertex>());

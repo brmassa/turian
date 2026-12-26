@@ -4,6 +4,9 @@ namespace Turian.Engine.Core;
 [PublicAPI]
 public static partial class HumanoidMapper
 {
+    /// <summary>What Rigify puts before the names of the bones that move the mesh.</summary>
+    internal const string RigifyPrefix = "DEF-";
+
     static readonly HumanoidBone[] required =
     [
         HumanoidBone.Hips, HumanoidBone.Spine, HumanoidBone.Head,
@@ -88,54 +91,71 @@ public static partial class HumanoidMapper
         var result = new StringBuilder();
         var token = new StringBuilder();
         var side = 0;
-
-        void Flush()
-        {
-            var word = token.ToString();
-            token.Clear();
-            if (word is "l" or "left")
-            {
-                side = -1;
-            }
-            else if (word is "r" or "right")
-            {
-                side = 1;
-            }
-            else if (word.Length > 0 && !(result.Length == 0 && IsPrefix(word)))
-            {
-                result.Append(char.IsAsciiDigit(word[0]) ? word.TrimStart('0') : word);
-            }
-        }
-
         var skipNumber = false;
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
             if (!char.IsLetterOrDigit(c))
             {
-                Flush();
+                Flush(token, result, ref side);
                 continue;
             }
 
-            if (i > 0 && ((char.IsUpper(c) && (char.IsLower(text[i - 1])
-                        || (i + 1 < text.Length && char.IsLower(text[i + 1]))))
-                    || char.IsDigit(c) != char.IsDigit(text[i - 1])))
+            if (StartsWord(text, i))
             {
-                Flush();
+                Flush(token, result, ref side);
             }
 
             // The number in "Bip01" belongs to the prefix.
-            skipNumber = char.IsDigit(c) && result.Length == 0
-                && (skipNumber || (i >= 3 && text[..i].EndsWith("bip", StringComparison.OrdinalIgnoreCase)));
+            skipNumber = char.IsDigit(c) && result.Length == 0 && (skipNumber || FollowsBip(text, i));
             if (!skipNumber)
             {
                 token.Append(char.ToLowerInvariant(c));
             }
         }
 
-        Flush();
+        Flush(token, result, ref side);
         return (result.ToString(), side);
     }
+
+    // A capital that opens a word, or a change between digits and letters.
+    static bool StartsWord(ReadOnlySpan<char> text, int i)
+    {
+        if (i == 0)
+        {
+            return false;
+        }
+
+        var c = text[i];
+        var capital = char.IsUpper(c)
+            && (char.IsLower(text[i - 1]) || (i + 1 < text.Length && char.IsLower(text[i + 1])));
+        return capital || char.IsDigit(c) != char.IsDigit(text[i - 1]);
+    }
+
+    static bool FollowsBip(ReadOnlySpan<char> text, int i) =>
+        i >= 3 && text[..i].EndsWith("bip", StringComparison.OrdinalIgnoreCase);
+
+    static void Flush(StringBuilder token, StringBuilder result, ref int side)
+    {
+        var word = token.ToString();
+        token.Clear();
+        var marker = SideOf(word);
+        if (marker != 0)
+        {
+            side = marker;
+        }
+        else if (word.Length > 0 && !(result.Length == 0 && IsPrefix(word)))
+        {
+            result.Append(char.IsAsciiDigit(word[0]) ? word.TrimStart('0') : word);
+        }
+    }
+
+    static int SideOf(string word) => word switch
+    {
+        "l" or "left" => -1,
+        "r" or "right" => 1,
+        _ => 0,
+    };
 
     static bool IsPrefix(string word) => Array.IndexOf(prefixes, word) >= 0;
 }

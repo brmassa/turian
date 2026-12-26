@@ -321,16 +321,21 @@ public sealed partial class AssetImporter
             }
 
             CleanupImportedArtifactsForMetaPath(metaPath);
-            try
-            {
-                var trash = Directory.CreateDirectory(Path.Combine(cacheRootPath!, "Trash", Guid.NewGuid().ToString("N")));
-                File.Move(metaPath, Path.Combine(trash.FullName, Path.GetFileName(metaPath)));
-                logger.LogInformation("Moved {MetaFilePath} to the trash, because its asset is gone", DisplayPath(metaPath));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(ex, "Failed to remove asset meta file {MetaFilePath}", DisplayPath(metaPath));
-            }
+            TrashMeta(metaPath);
+        }
+    }
+
+    void TrashMeta(string metaPath)
+    {
+        try
+        {
+            var trash = Directory.CreateDirectory(Path.Combine(cacheRootPath!, "Trash", Guid.NewGuid().ToString("N")));
+            File.Move(metaPath, Path.Combine(trash.FullName, Path.GetFileName(metaPath)));
+            logger.LogInformation("Moved {MetaFilePath} to the trash, because its asset is gone", DisplayPath(metaPath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Failed to remove asset meta file {MetaFilePath}", DisplayPath(metaPath));
         }
     }
 

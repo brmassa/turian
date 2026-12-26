@@ -14,6 +14,9 @@ readonly record struct QualitySettings(
 {
     static readonly GraphicsSettings Defaults = new();
 
+    /// <summary>Whether something reads how far surfaces moved since the previous frame.</summary>
+    public bool ReadsMotion => TemporalAntialiasing || Reflections != RenderQuality.Off;
+
     // Phones throttle long before they run out of features, so every quality stops at Low there.
     static readonly RenderQuality Highest = OperatingSystem.IsAndroid() ? RenderQuality.Low : RenderQuality.High;
 

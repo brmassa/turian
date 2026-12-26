@@ -14,6 +14,8 @@ namespace Turian.Engine.Core;
 /// </remarks>
 public sealed unsafe class WorldUiRenderSystem : IRenderSystem
 {
+    const ShaderStageFlags pushStages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
+
     const string vertShaderPath = "worldui.vert.spv";
     const string fragShaderPath = "worldui.frag.spv";
     const string rendererName = "WorldUiRenderer";
@@ -82,14 +84,9 @@ public sealed unsafe class WorldUiRenderSystem : IRenderSystem
             vulkan.Vk.CmdBindDescriptorSets(
                 frameInfo.CommandBuffer, PipelineBindPoint.Graphics, pipelineLayout, 1, 1, in set, 0, null);
 
-            var model = quad.Model;
-            vulkan.Vk.CmdPushConstants(
-                frameInfo.CommandBuffer, pipelineLayout, ShaderStageFlags.VertexBit, 0,
-                (uint)sizeof(Matrix4x4), ref model);
-
-            var premultipliedSrgb = quad.Texture.IsPremultipliedSrgb ? 1 : 0;
-            vulkan.Vk.CmdPushConstants(frameInfo.CommandBuffer, pipelineLayout, ShaderStageFlags.FragmentBit,
-                (uint)sizeof(Matrix4x4), sizeof(int), ref premultipliedSrgb);
+            var push = new PanelPush(quad.Model, quad.Texture.IsPremultipliedSrgb ? 1 : 0);
+            vulkan.Vk.CmdPushConstants(frameInfo.CommandBuffer, pipelineLayout, pushStages, 0,
+                (uint)sizeof(PanelPush), ref push);
 
             vulkan.Vk.CmdDraw(frameInfo.CommandBuffer, 6, 1, 0, 0);
         }
@@ -137,24 +134,16 @@ public sealed unsafe class WorldUiRenderSystem : IRenderSystem
         layouts[0] = globalSetLayout.GetDescriptorSetLayout();
         layouts[1] = panelSetLayout.GetDescriptorSetLayout();
 
-        PushConstantRange push = new()
-        {
-            StageFlags = ShaderStageFlags.VertexBit,
-            Offset = 0,
-            Size = (uint)sizeof(Matrix4x4),
-        };
-
-        var ranges = stackalloc PushConstantRange[2];
-        ranges[0] = push;
-        ranges[1] = new PushConstantRange(ShaderStageFlags.FragmentBit, (uint)sizeof(Matrix4x4), sizeof(int));
+        // Both stages declare the whole block, so its range belongs to both.
+        var range = new PushConstantRange(pushStages, 0, (uint)sizeof(PanelPush));
 
         PipelineLayoutCreateInfo info = new()
         {
             SType = StructureType.PipelineLayoutCreateInfo,
             SetLayoutCount = 2,
             PSetLayouts = layouts,
-            PushConstantRangeCount = 2,
-            PPushConstantRanges = ranges,
+            PushConstantRangeCount = 1,
+            PPushConstantRanges = &range,
         };
 
         if (vulkan.Vk.CreatePipelineLayout(vulkan.Device.VkDevice, in info, null, out pipelineLayout) != Result.Success)
@@ -192,4 +181,7 @@ public sealed unsafe class WorldUiRenderSystem : IRenderSystem
         pool.Dispose();
         panelSetLayout.Dispose();
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    readonly record struct PanelPush(Matrix4x4 Model, int PremultipliedSrgb);
 }

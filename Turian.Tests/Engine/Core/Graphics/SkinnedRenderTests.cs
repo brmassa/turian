@@ -35,6 +35,24 @@ public sealed class SkinnedRenderTests(VulkanFixture fixture) : IClassFixture<Vu
         Assert.True(Differing(Frame(viewer, reference), moved) < 4, "the posed strip is not where the node puts it");
     }
 
+    /// <summary>Without a skin to pose it, a skinned component draws its model as it is.</summary>
+    [Fact]
+    public void WithoutASkinTheModelStaysStatic()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        using var rig = new SkinnedModelRig();
+        using var strip = new VulkanModel(fixture.Vulkan, SkinnedModelRig.Strip());
+        using var viewer = Viewer(rig);
+        var root = new Node();
+        var component = rig.AddStrip(root, strip, new Vector3(0f, 0f, 4f), 3f);
+        component.Skin = null;
+        var rest = Frame(viewer, root);
+
+        SkinnedModelRig.Joint(component, 1).Rotation = new Vector3(0f, 0f, 90f);
+
+        Assert.Equal(0, Differing(rest, Frame(viewer, root)));
+    }
+
     /// <summary>Components sharing one model keep their own poses.</summary>
     [Fact]
     public void ComponentsSharingAModelPoseIndependently()

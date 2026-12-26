@@ -108,9 +108,17 @@ public sealed partial class AnimationPose
     public void Blend(AnimationPose other, float weight, ReadOnlySpan<float> mask = default)
     {
         ArgumentNullException.ThrowIfNull(other);
+        BlendNodes(other, weight, mask);
+        BlendMorphs(other, weight, mask);
+    }
+
+    static float Share(float weight, ReadOnlySpan<float> mask, int node) => mask.IsEmpty ? weight : weight * mask[node];
+
+    void BlendNodes(AnimationPose other, float weight, ReadOnlySpan<float> mask)
+    {
         for (var i = 0; i < Count; i++)
         {
-            var share = mask.IsEmpty ? weight : weight * mask[i];
+            var share = Share(weight, mask, i);
             if (!mask.IsEmpty && !(share > 0))
             {
                 continue;
@@ -121,10 +129,13 @@ public sealed partial class AnimationPose
             Scales[i] = Vector3.Lerp(Scales[i], other.Scales[i], share);
             Driven[i] |= other.Driven[i];
         }
+    }
 
+    void BlendMorphs(AnimationPose other, float weight, ReadOnlySpan<float> mask)
+    {
         for (var i = 0; i < Math.Min(MorphWeights.Length, other.MorphWeights.Length); i++)
         {
-            var share = mask.IsEmpty ? weight : weight * mask[MorphChannels[i].Node];
+            var share = Share(weight, mask, MorphChannels[i].Node);
             MorphWeights[i] += (other.MorphWeights[i] - MorphWeights[i]) * share;
             MorphDriven[i] |= other.MorphDriven[i] && share > 0;
         }
@@ -159,9 +170,15 @@ public sealed partial class AnimationPose
             throw new InvalidOperationException("Call BeginBlend first.");
         }
 
+        AccumulateMorphs(other, weight, mask);
+        AccumulateNodes(other, weight, mask);
+    }
+
+    void AccumulateMorphs(AnimationPose other, float weight, ReadOnlySpan<float> mask)
+    {
         for (var i = 0; i < Math.Min(MorphWeights.Length, other.MorphWeights.Length); i++)
         {
-            var share = mask.IsEmpty ? weight : weight * mask[MorphChannels[i].Node];
+            var share = Share(weight, mask, MorphChannels[i].Node);
             if (share > 0)
             {
                 MorphWeights[i] += other.MorphWeights[i] * share;
@@ -169,10 +186,13 @@ public sealed partial class AnimationPose
                 MorphDriven[i] |= other.MorphDriven[i];
             }
         }
+    }
 
+    void AccumulateNodes(AnimationPose other, float weight, ReadOnlySpan<float> mask)
+    {
         for (var i = 0; i < Count; i++)
         {
-            var share = mask.IsEmpty ? weight : weight * mask[i];
+            var share = Share(weight, mask, i);
             if (!(share > 0))
             {
                 continue;
@@ -183,7 +203,7 @@ public sealed partial class AnimationPose
             Orientations[i] += other.Orientations[i] * sign;
             Positions[i] += other.Positions[i] * share;
             Scales[i] += other.Scales[i] * share;
-            totals[i] += share;
+            totals![i] += share;
             Driven[i] |= other.Driven[i];
         }
     }

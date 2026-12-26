@@ -92,24 +92,37 @@ public partial class AnimatorComponent
     AnimationClipPlayer? CreateKeyPlayer(Guid key, string? name)
     {
         var entry = Animations?.Find(key);
-        var clip = entry?.ClipInstance ?? LoadClip(entry?.Clip?.AssetId ?? Guid.Empty)
-            ?? PropertyClip(entry);
-        if (clip is not null)
+        if (ClipOf(entry) is { } clip)
         {
             return new AnimationClipPlayer(this, clip, entry, key);
         }
 
+        ReportMissingKey(key, name);
+        return null;
+    }
+
+    AnimationClipAsset? ClipOf(AnimationSetEntry? entry) =>
+        entry?.ClipInstance ?? LoadClip(entry?.Clip?.AssetId ?? Guid.Empty) ?? PropertyClip(entry);
+
+    void ReportMissingKey(Guid key, string? name)
+    {
         if (reported.Add(key))
         {
-            var set = Animations is null ? "(none)"
-                : Assets is { } assets && assets.TryGetAsset(Animations.Id, out var record) && record is not null
-                    ? record.SourceRelativePath
-                    : Animations.Id.ToString();
             Log.Logger.LogWarning("Animator on {Node} has no clip for animation {Key} in set {Set}", Node?.Name,
-                string.IsNullOrEmpty(name) ? key.ToString() : name, set);
+                string.IsNullOrEmpty(name) ? key.ToString() : name, DescribeSet());
+        }
+    }
+
+    string DescribeSet()
+    {
+        if (Animations is null)
+        {
+            return "(none)";
         }
 
-        return null;
+        return Assets is { } assets && assets.TryGetAsset(Animations.Id, out var record) && record is not null
+            ? record.SourceRelativePath
+            : Animations.Id.ToString();
     }
 
     internal AnimationEventAsset? LoadEvent(Guid id) =>

@@ -58,6 +58,14 @@ public partial class SkeletonAsset
 
     void Validate()
     {
+        if (!HasOrderedParents() || !HasKnownHumanoidNodes())
+        {
+            throw new InvalidDataException("The skeleton's node lists are inconsistent.");
+        }
+    }
+
+    bool HasOrderedParents()
+    {
         var count = Names.Count;
         var valid = Parents.Count == count && Rest.Count == count;
         for (var i = 0; valid && i < count; i++)
@@ -65,14 +73,19 @@ public partial class SkeletonAsset
             valid = Parents[i] >= -1 && Parents[i] < i;
         }
 
+        return valid;
+    }
+
+    bool HasKnownHumanoidNodes()
+    {
         foreach (var node in Humanoid)
         {
-            valid &= node >= -1 && node < count;
+            if (node < -1 || node >= Names.Count)
+            {
+                return false;
+            }
         }
 
-        if (!valid)
-        {
-            throw new InvalidDataException("The skeleton's node lists are inconsistent.");
-        }
+        return true;
     }
 }

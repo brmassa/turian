@@ -133,4 +133,45 @@ public sealed class MorphImportTests : IDisposable
             .Select(i => model.MorphDeltas[(int)targets[0].DeltaStart + (i * MorphTarget.Stride) + 4]);
         Assert.Contains(normals, static y => Math.Abs(y) > 0.1f);
     }
+
+    /// <summary>A pivot adds no helper node to a rigged file, and the shapes' own normals are kept.</summary>
+    [Fact]
+    public void Fbx_PivotsAndShapeNormalsImport()
+    {
+        var path = Path.Combine(folder, "pivot.fbx");
+        MorphFbxFixture.SavePivotedWithNormals(path);
+        var importer = new FbxModelImporter();
+        var cache = Directory.CreateDirectory(Path.Combine(folder, "cache")).FullName;
+
+        var artifacts = importer.ImportToCache(new Asset { Id = modelId, RelativePath = path }, path, cache);
+        var model = GltfModelReader.Load(Path.Combine(cache, artifacts[0]));
+        var skeleton = importer.CreateChildAssets(modelId, path, IAssetImportContext.None)
+            .OfType<SkeletonAsset>().Single();
+
+        Assert.DoesNotContain(skeleton.Names, static name => name.Contains("$AssimpFbx$", StringComparison.Ordinal));
+        var targets = Assert.Single(model.Morphs).Targets;
+        Assert.NotEqual(0f, model.MorphDeltas[(int)targets[0].DeltaStart + 4]);
+    }
+
+    /// <summary>A mesh whose shapes were not written is reported, not dropped in silence.</summary>
+    [Fact]
+    public unsafe void Fbx_UnwrittenShapesAreReported()
+    {
+        var path = Path.Combine(folder, "face.fbx");
+        MorphFbxFixture.Save(path);
+        var api = AssimpModelConverter.Api;
+        var scene = api.ImportFile(path, 0u);
+        try
+        {
+            var warn = typeof(AssimpModelConverter).GetMethod("WarnUnmatched",
+                BindingFlags.Static | BindingFlags.NonPublic)!;
+            var pointer = Pointer.Box(scene, warn.GetParameters()[0].ParameterType);
+
+            Assert.Null(Record.Exception(() => warn.Invoke(null, [pointer, new HashSet<int>()])));
+        }
+        finally
+        {
+            api.ReleaseImport(scene);
+        }
+    }
 }

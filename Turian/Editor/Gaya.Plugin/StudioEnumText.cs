@@ -44,6 +44,7 @@ static class StudioEnumText
         LightingDebugView.Reflections => L("Reflections"),
         LightingDebugView.Irradiance => L("Irradiance"),
         LightingDebugView.Normals => L("Normals"),
+        LightingDebugView.Motion => L("Motion"),
         _ => view.ToString(),
     };
 

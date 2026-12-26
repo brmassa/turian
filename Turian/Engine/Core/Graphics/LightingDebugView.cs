@@ -1,6 +1,9 @@
 namespace Turian.Engine.Core;
 
-/// <summary>A lighting term to show instead of the lit result; values match <c>features.z</c> of lighting.slang.</summary>
+/// <summary>
+/// A lighting term to show instead of the lit result; those before <see cref="Motion"/> match <c>features.z</c> of
+/// lighting.slang.
+/// </summary>
 public enum LightingDebugView
 {
     /// <summary>The lit result.</summary>
@@ -20,4 +23,7 @@ public enum LightingDebugView
 
     /// <summary>World-space normals.</summary>
     Normals,
+
+    /// <summary>How far each surface moved on the screen since the previous frame.</summary>
+    Motion,
 }

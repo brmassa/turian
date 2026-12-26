@@ -2,7 +2,7 @@ namespace Turian.Engine.Core;
 
 /// <summary>
 /// The geometry prepass, and the ambient occlusion and reflections computed from it, which the main pass samples.
-/// Temporal antialiasing reads its depth.
+/// Temporal antialiasing reads its depth and motion.
 /// </summary>
 sealed unsafe class ScreenSpacePass : IDisposable
 {
@@ -20,8 +20,9 @@ sealed unsafe class ScreenSpacePass : IDisposable
     readonly ScreenSpaceStage trace;
     readonly ScreenSpaceStage filter;
     readonly ScreenSpacePrepass prepass;
+    MotionPass? motion;
     ScreenSpaceImages? images;
-    (uint Width, uint Height, RenderQuality Occlusion, RenderQuality Reflections) built;
+    ImagesKey built;
     ScreenSpaceQuality occlusionQuality;
     ScreenSpaceQuality reflectionQuality;
     int history;
@@ -60,9 +61,9 @@ sealed unsafe class ScreenSpacePass : IDisposable
         const DescriptorType linear = DescriptorType.Sampler;
         gtao = new ScreenSpaceStage(vulkan, "gtao.comp.spv", uniforms, 16, read, read, write);
         denoise = new ScreenSpaceStage(vulkan, "gtaoDenoise.comp.spv", uniforms, 0, read, read, read, write);
-        trace = new ScreenSpaceStage(vulkan, "ssr.comp.spv", uniforms, 12, read, read, read, linear, write);
+        trace = new ScreenSpaceStage(vulkan, "ssr.comp.spv", uniforms, 12, read, read, read, linear, write, read);
         filter = new ScreenSpaceStage(vulkan, "ssrFilter.comp.spv", uniforms, 4, read, read, read, read, linear,
-            write);
+            write, read);
         prepass = new ScreenSpacePrepass(vulkan, uniforms);
     }
 
@@ -75,6 +76,9 @@ sealed unsafe class ScreenSpacePass : IDisposable
     /// <summary>The camera's depth with one sample, for the effects that read it.</summary>
     public GpuImage? Depth => images?.Depth;
 
+    /// <summary>How far each pixel's surface moved, for the effects that follow it.</summary>
+    public GpuImage? Motion => images?.Motion;
+
     /// <summary>Whether this frame's <see cref="Record"/> leaves the camera's depth in the host's attachment.</summary>
     public bool Prepasses { get; private set; }
 
@@ -84,10 +88,7 @@ sealed unsafe class ScreenSpacePass : IDisposable
     /// </summary>
     public void Prepare(SceneFrame frame, ref LightingUbo block, bool depthWanted)
     {
-        var occlusion = frame.Quality.AmbientOcclusion;
-        var reflections = frame.Quality.Reflections;
-        if (occlusion == RenderQuality.Off && reflections == RenderQuality.Off
-            && !frame.Quality.TemporalAntialiasing)
+        if (frame.Quality is { AmbientOcclusion: RenderQuality.Off, ReadsMotion: false })
         {
             Release();
             Prepasses = depthWanted;
@@ -99,45 +100,14 @@ sealed unsafe class ScreenSpacePass : IDisposable
             return;
         }
 
-        var wanted = (frame.Hdr.Extent.Width, frame.Hdr.Extent.Height, occlusion, reflections);
-        if (images is null || built != wanted)
-        {
-            Release();
-            occlusionQuality = ScreenSpaceQuality.For(occlusion);
-            reflectionQuality = ScreenSpaceQuality.For(reflections);
-            images = new ScreenSpaceImages(vulkan, frame.Hdr.Extent,
-                occlusion == RenderQuality.Off ? null : occlusionQuality,
-                reflections == RenderQuality.Off ? null : reflectionQuality);
-            built = wanted;
-        }
-
+        images = Resize(frame);
         Prepasses = true;
         prepass.Prepare(frame, images);
         history ^= 1;
         block.Features.X = images.Occlusion is null ? 0f : 1f;
         block.Features.Y = images.History is null ? 0f : 1f;
-        var slot = frame.Slot;
-        uniforms[slot].AsSpan<LightingUbo>()[0] = block;
-
-        var depth = Sampled(images.Depth);
-        var normals = Sampled(images.Normals);
-        if (images.Occlusion is { } visibility)
-        {
-            var raw = images.RawOcclusion!;
-            gtao.Write(slot, [depth, normals, Storage(raw)]);
-            denoise.Write(slot, [depth, normals, Sampled(raw), Storage(visibility)]);
-            lighting.Set(LightingBinding.AmbientOcclusion, visibility.View);
-        }
-
-        if (images.History is { } results)
-        {
-            var traced = images.Trace!;
-            var linear = new DescriptorImageInfo { Sampler = sampler };
-            trace.Write(slot, [depth, normals, Sampled(frame.Hdr.Previous), linear, Storage(traced)]);
-            filter.Write(slot,
-                [depth, normals, Sampled(traced), Sampled(results[history ^ 1]), linear, Storage(results[history])]);
-            lighting.Set(LightingBinding.ScreenReflections, results[history].View);
-        }
+        uniforms[frame.Slot].AsSpan<LightingUbo>()[0] = block;
+        WriteSets(frame, images);
     }
 
     /// <summary>Records the prepass and the screen-space effects, before the main pass samples them.</summary>
@@ -153,6 +123,11 @@ sealed unsafe class ScreenSpacePass : IDisposable
         if (images is null)
         {
             return;
+        }
+
+        if (images.Motion is { } map && motion!.Record(frame, map))
+        {
+            frame.Mark("Object motion");
         }
 
         if (images.Occlusion is { } visibility)
@@ -176,6 +151,7 @@ sealed unsafe class ScreenSpacePass : IDisposable
         denoise.Dispose();
         trace.Dispose();
         filter.Dispose();
+        motion?.Dispose();
         prepass.Dispose();
         foreach (var buffer in uniforms)
         {
@@ -183,6 +159,61 @@ sealed unsafe class ScreenSpacePass : IDisposable
         }
 
         vulkan.Vk.DestroySampler(vulkan.Device.VkDevice, sampler, null);
+    }
+
+    ScreenSpaceImages Resize(SceneFrame frame)
+    {
+        var occlusion = frame.Quality.AmbientOcclusion;
+        var reflections = frame.Quality.Reflections;
+        var wanted = new ImagesKey(frame.Hdr.Extent.Width, frame.Hdr.Extent.Height, occlusion, reflections,
+            frame.Quality.ReadsMotion);
+        if (images is not null && built == wanted)
+        {
+            return images;
+        }
+
+        Release();
+        built = wanted;
+        occlusionQuality = ScreenSpaceQuality.For(occlusion);
+        reflectionQuality = ScreenSpaceQuality.For(reflections);
+        motion?.Reset();
+        return new ScreenSpaceImages(vulkan, frame.Hdr.Extent,
+            occlusion == RenderQuality.Off ? null : occlusionQuality,
+            reflections == RenderQuality.Off ? null : reflectionQuality, frame.Quality.ReadsMotion);
+    }
+
+    void WriteSets(SceneFrame frame, ScreenSpaceImages images)
+    {
+        var slot = frame.Slot;
+        if (images.Motion is not null)
+        {
+            motion ??= new MotionPass(vulkan, frame.Standard.InstanceLayout, uniforms.Length);
+            motion.Prepare(slot, images.Depth);
+        }
+
+        var depth = Sampled(images.Depth);
+        var normals = Sampled(images.Normals);
+        if (images.Occlusion is { } visibility)
+        {
+            var raw = images.RawOcclusion!;
+            gtao.Write(slot, [depth, normals, Storage(raw)]);
+            denoise.Write(slot, [depth, normals, Sampled(raw), Storage(visibility)]);
+            lighting.Set(LightingBinding.AmbientOcclusion, visibility.View);
+        }
+
+        if (images.History is { } results)
+        {
+            var traced = images.Trace!;
+            var linear = new DescriptorImageInfo { Sampler = sampler };
+            var moved = Sampled(images.Motion!);
+            trace.Write(slot, [depth, normals, Sampled(frame.Hdr.Previous), linear, Storage(traced), moved]);
+            filter.Write(slot,
+            [
+                depth, normals, Sampled(traced), Sampled(results[history ^ 1]), linear, Storage(results[history]),
+                moved,
+            ]);
+            lighting.Set(LightingBinding.ScreenReflections, results[history].View);
+        }
     }
 
     void Release()
@@ -242,6 +273,9 @@ sealed unsafe class ScreenSpacePass : IDisposable
         image.Transition(commandBuffer, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.FragmentShaderBit,
             AccessFlags2.ShaderSampledReadBit);
+
+    readonly record struct ImagesKey(uint Width, uint Height, RenderQuality Occlusion, RenderQuality Reflections,
+        bool Motion);
 
     [StructLayout(LayoutKind.Sequential)]
     readonly record struct GtaoPush(float Radius, float Power, int Slices, int Steps);

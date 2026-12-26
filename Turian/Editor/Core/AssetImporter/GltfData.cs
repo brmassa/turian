@@ -24,14 +24,7 @@ sealed class GltfData
         }
 
         var type = accessor.GetProperty("componentType").GetInt32();
-        var components = accessor.GetProperty("type").GetString() switch
-        {
-            "SCALAR" => 1,
-            "VEC3" => 3,
-            "VEC4" => 4,
-            "MAT4" => 16,
-            _ => throw new InvalidDataException("Unsupported glTF animation accessor type."),
-        };
+        var components = Components(accessor.GetProperty("type").GetString());
         var size = type switch { 5120 or 5121 => 1, 5122 or 5123 => 2, _ => 4 };
         var view = root.GetProperty("bufferViews")[accessor.GetProperty("bufferView").GetInt32()];
         var buffer = Buffer(view.GetProperty("buffer").GetInt32());
@@ -40,20 +33,30 @@ sealed class GltfData
         var result = new float[accessor.GetProperty("count").GetInt32() * components];
         for (var i = 0; i < result.Length; i++)
         {
-            var bytes = buffer.AsSpan(offset + (i / components * stride) + (i % components * size), size);
-            result[i] = type switch
-            {
-                5120 => Math.Max((sbyte)bytes[0] / 127f, -1f),
-                5121 => bytes[0] / 255f,
-                5122 => Math.Max(BinaryPrimitives.ReadInt16LittleEndian(bytes) / 32767f, -1f),
-                5123 => BinaryPrimitives.ReadUInt16LittleEndian(bytes) / 65535f,
-                5126 => BinaryPrimitives.ReadSingleLittleEndian(bytes),
-                _ => throw new InvalidDataException("Unsupported glTF animation component type."),
-            };
+            result[i] = Decode(buffer.AsSpan(offset + (i / components * stride) + (i % components * size), size), type);
         }
 
         return result;
     }
+
+    static int Components(string? type) => type switch
+    {
+        "SCALAR" => 1,
+        "VEC3" => 3,
+        "VEC4" => 4,
+        "MAT4" => 16,
+        _ => throw new InvalidDataException("Unsupported glTF animation accessor type."),
+    };
+
+    static float Decode(ReadOnlySpan<byte> bytes, int type) => type switch
+    {
+        5120 => Math.Max((sbyte)bytes[0] / 127f, -1f),
+        5121 => bytes[0] / 255f,
+        5122 => Math.Max(BinaryPrimitives.ReadInt16LittleEndian(bytes) / 32767f, -1f),
+        5123 => BinaryPrimitives.ReadUInt16LittleEndian(bytes) / 65535f,
+        5126 => BinaryPrimitives.ReadSingleLittleEndian(bytes),
+        _ => throw new InvalidDataException("Unsupported glTF animation component type."),
+    };
 
     static int Integer(JsonElement element, string property, int fallback) =>
         element.TryGetProperty(property, out var value) ? value.GetInt32() : fallback;

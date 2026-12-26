@@ -36,86 +36,21 @@ static partial class ModelAnimationAssets
         List<WeightChannel>? weights = null)
     {
         weights ??= [];
-        var first = float.MaxValue;
-        var last = float.MinValue;
-        foreach (var keyTimes in channels.Select(static c => c.Times).Concat(weights.Select(static w => w.Times))
-                     .Where(static t => t.Length > 0))
-        {
-            first = Math.Min(first, keyTimes[0]);
-            last = Math.Max(last, keyTimes[^1]);
-        }
-
+        var (first, last) = KeySpan(channels, weights);
+        var keys = new Keys(first);
         var tracks = new List<AnimationTrack>();
-        var times = new List<float>();
-        var values = new List<float>();
         var positionTolerance = relativeTolerance * Size(skeleton);
         foreach (var channel in channels.Where(static c => c.Times.Length > 0))
         {
-            var rest = skeleton.Rest[channel.Node];
-            var (size, tolerance, restValue) = channel.Target switch
+            if (AddTrack(channel, skeleton.Rest[channel.Node], positionTolerance, keys) is { } track)
             {
-                AnimationTarget.Position => (3, positionTolerance, Floats(rest.Position)),
-                AnimationTarget.Scale => (3, relativeTolerance, Floats(rest.Scale)),
-                _ => (4, orientationTolerance, []),
-            };
-            var quaternion = channel.Target == AnimationTarget.Orientation;
-            var stride = channel.Interpolation == AnimationInterpolation.CubicSpline ? size * 3 : size;
-            var interpolation = channel.Interpolation;
-            List<int> kept;
-            var valueOffset = 0;
-            if (IsConstant(channel, size, stride, tolerance, quaternion))
-            {
-                valueOffset = stride - size == 0 ? 0 : size;
-                // An animation-only file may rest in a posed frame, so an orientation is kept: other models rest elsewhere.
-                if (!quaternion && Near(channel.Values.AsSpan(valueOffset, size), restValue, tolerance, false))
-                {
-                    continue;
-                }
-
-                kept = [0];
-                interpolation = AnimationInterpolation.Step;
-                stride = size;
-            }
-            else
-            {
-                kept = interpolation == AnimationInterpolation.Linear
-                    ? Reduce(channel.Times, channel.Values, size, tolerance, quaternion)
-                    : [.. Enumerable.Range(0, channel.Times.Length)];
-            }
-
-            tracks.Add(new AnimationTrack(
-                channel.Node, channel.Target, interpolation, kept.Count, times.Count, values.Count));
-            foreach (var key in kept)
-            {
-                times.Add(channel.Times[key] - first);
-                values.AddRange(channel.Values.AsSpan((key * stride) + valueOffset, stride));
+                tracks.Add(track);
             }
         }
 
-        var morphTracks = new List<MorphTrack>();
-        foreach (var channel in weights.Where(static c => c.Times.Length > 0))
-        {
-            var cubic = channel.Interpolation == AnimationInterpolation.CubicSpline;
-            var stride = cubic ? 3 : 1;
-            var interpolation = channel.Interpolation;
-            List<int> kept;
-            if (interpolation == AnimationInterpolation.Linear)
-            {
-                kept = Reduce(channel.Times, channel.Values, 1, weightTolerance, false);
-            }
-            else
-            {
-                kept = [.. Enumerable.Range(0, channel.Times.Length)];
-            }
-
-            morphTracks.Add(new MorphTrack(
-                channel.Node, channel.Target, interpolation, kept.Count, times.Count, values.Count));
-            foreach (var key in kept)
-            {
-                times.Add(channel.Times[key] - first);
-                values.AddRange(channel.Values.AsSpan(key * stride, stride));
-            }
-        }
+        var morphTracks = weights.Where(static c => c.Times.Length > 0)
+            .Select(channel => AddMorphTrack(channel, keys))
+            .ToArray();
 
         return new AnimationClipAsset
         {
@@ -125,11 +60,95 @@ static partial class ModelAnimationAssets
             Duration = Math.Max(0f, last - first),
             Skeleton = new AssetReference<SkeletonAsset>(skeleton.Id),
             Tracks = [.. tracks],
-            MorphTracks = [.. morphTracks],
-            Times = [.. times],
-            Values = [.. values],
+            MorphTracks = morphTracks,
+            Times = [.. keys.Times],
+            Values = [.. keys.Values],
         };
     }
+
+    // The keys kept so far, their times counted from the clip's first key.
+    sealed class Keys(float start)
+    {
+        public List<float> Times { get; } = [];
+
+        public List<float> Values { get; } = [];
+
+        public void Add(float[] times, float[] values, List<int> kept, int stride, int offset)
+        {
+            foreach (var key in kept)
+            {
+                Times.Add(times[key] - start);
+                Values.AddRange(values.AsSpan((key * stride) + offset, stride));
+            }
+        }
+    }
+
+    static (float First, float Last) KeySpan(List<Channel> channels, List<WeightChannel> weights)
+    {
+        var first = float.MaxValue;
+        var last = float.MinValue;
+        foreach (var keyTimes in channels.Select(static c => c.Times).Concat(weights.Select(static w => w.Times))
+                     .Where(static t => t.Length > 0))
+        {
+            first = Math.Min(first, keyTimes[0]);
+            last = Math.Max(last, keyTimes[^1]);
+        }
+
+        return (first, last);
+    }
+
+    // Null when the channel only holds the node at its rest position or scale.
+    static AnimationTrack? AddTrack(Channel channel, Transform rest, float positionTolerance, Keys keys)
+    {
+        var (size, tolerance, restValue) = channel.Target switch
+        {
+            AnimationTarget.Position => (3, positionTolerance, Floats(rest.Position)),
+            AnimationTarget.Scale => (3, relativeTolerance, Floats(rest.Scale)),
+            _ => (4, orientationTolerance, []),
+        };
+        var quaternion = channel.Target == AnimationTarget.Orientation;
+        var stride = channel.Interpolation == AnimationInterpolation.CubicSpline ? size * 3 : size;
+        if (!IsConstant(channel, size, stride, tolerance, quaternion))
+        {
+            var reduced = Kept(channel.Interpolation, channel.Times, channel.Values, size, tolerance, quaternion);
+            return Store(channel, channel.Interpolation, reduced, stride, 0, keys);
+        }
+
+        var offset = stride == size ? 0 : size;
+        // An animation-only file may rest in a posed frame, so an orientation is kept: other models rest elsewhere.
+        if (!quaternion && Near(channel.Values.AsSpan(offset, size), restValue, tolerance, false))
+        {
+            return null;
+        }
+
+        return Store(channel, AnimationInterpolation.Step, [0], size, offset, keys);
+    }
+
+    static AnimationTrack Store(Channel channel, AnimationInterpolation interpolation, List<int> kept, int stride,
+        int offset, Keys keys)
+    {
+        var track = new AnimationTrack(
+            channel.Node, channel.Target, interpolation, kept.Count, keys.Times.Count, keys.Values.Count);
+        keys.Add(channel.Times, channel.Values, kept, stride, offset);
+        return track;
+    }
+
+    static MorphTrack AddMorphTrack(WeightChannel channel, Keys keys)
+    {
+        var stride = channel.Interpolation == AnimationInterpolation.CubicSpline ? 3 : 1;
+        var kept = Kept(channel.Interpolation, channel.Times, channel.Values, 1, weightTolerance, false);
+        var track = new MorphTrack(
+            channel.Node, channel.Target, channel.Interpolation, kept.Count, keys.Times.Count, keys.Values.Count);
+        keys.Add(channel.Times, channel.Values, kept, stride, 0);
+        return track;
+    }
+
+    // Only linear keys can be dropped.
+    static List<int> Kept(AnimationInterpolation interpolation, float[] times, float[] values, int size,
+        float tolerance, bool quaternion) =>
+        interpolation == AnimationInterpolation.Linear
+            ? Reduce(times, values, size, tolerance, quaternion)
+            : [.. Enumerable.Range(0, times.Length)];
 
     static float[] Floats(Vector3 value) => [value.X, value.Y, value.Z];
 

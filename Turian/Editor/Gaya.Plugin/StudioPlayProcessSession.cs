@@ -172,52 +172,12 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
         {
             current.MarkStopRequested();
         }
-        try
-        {
-            await SendAsync("stop").ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            studio.LogDebug(ex, "Play child stop message could not be sent");
-        }
-        controls?.Writer.TryComplete();
-        lock (gate)
-        {
-            clipboardWrites.Clear();
-        }
-        if (writerTask is not null)
-        {
-            try { await writerTask.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is TimeoutException or IOException or OperationCanceledException)
-            {
-                studio.LogDebug(ex, "Play worker control writer did not drain before stop");
-            }
-        }
+
+        await AskChildToStopAsync().ConfigureAwait(false);
         process = null;
         runtimeReply?.TrySetResult(null);
         poseReply?.TrySetResult(null);
-        try
-        {
-            await current.Completion.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-        }
-        lifetime?.Cancel();
-        if (reader is not null)
-        {
-            try
-            {
-                await reader.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
-        await DisposePipeAsync().ConfigureAwait(false);
-        await current.DisposeAsync().ConfigureAwait(false);
-        lifetime?.Dispose();
-        lifetime = null;
+        await CloseAsync(current).ConfigureAwait(false);
         controls = null;
         writerTask = null;
         IsReady = false;
@@ -226,40 +186,6 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
         PlayingDocumentId = null;
         DeleteSnapshot();
         Changed?.Invoke();
-    }
-
-    async ValueTask DisposePipeAsync()
-    {
-        if (pipe is not null)
-        {
-            await pipe.DisposeAsync().ConfigureAwait(false);
-        }
-        pipe = null;
-        lifetime?.Dispose();
-        lifetime = null;
-    }
-
-    void DeleteSnapshot()
-    {
-        if (Interlocked.Exchange(ref snapshotPath, null) is { } path)
-        {
-            try
-            {
-                File.Delete(path);
-            }
-            catch (IOException ex)
-            {
-                studio.LogWarning(ex, "Could not delete Play scene snapshot {Path}", path);
-            }
-        }
-        try
-        {
-            Interlocked.Exchange(ref projectInput, null)?.Dispose();
-        }
-        catch (IOException ex)
-        {
-            studio.LogWarning(ex, "Could not delete Play project input snapshot");
-        }
     }
 
     /// <summary>Releases all keys and buttons in the child.</summary>
@@ -363,136 +289,112 @@ public sealed partial class StudioPlayProcessSession : IDisposable, IAsyncDispos
         var worker = generation;
         try
         {
-            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-            var helloBytes = await PlayWorkerProtocol.ReadControlAsync(source, cancellationToken).ConfigureAwait(false);
-            var hello = JsonSerializer.Deserialize<WorkerControl>(helloBytes, json)
-                ?? throw new InvalidDataException("Play worker sent an empty handshake.");
-            if (hello.Version != PlayWorkerProtocol.Version || hello.Kind != "hello" || hello.SessionId != sessionId
-                || hello.Generation != generation || hello.ProjectRevision != 1 || hello.Sequence != 0)
-            {
-                throw new InvalidDataException("Play worker handshake does not match the active session.");
-            }
-            IsReady = true;
-            Changed?.Invoke();
-            ready.TrySetResult();
+            await AcceptHelloAsync(source, cancellationToken).ConfigureAwait(false);
             while (!cancellationToken.IsCancellationRequested)
             {
                 var message = await PlayWorkerProtocol.ReadServerMessageAsync(source, sessionId, generation, 1, sequence,
                     cancellationToken).ConfigureAwait(false);
                 sequence = message.Sequence;
-                if (message.ClipboardText is { } clipboardText)
-                {
-                    lock (gate)
-                    {
-                        if (clipboardWrites.Count == 16)
-                        {
-                            clipboardWrites.Dequeue();
-                        }
-                        clipboardWrites.Enqueue(clipboardText);
-                    }
-                    continue;
-                }
-                if (message.RuntimeJson is { } runtimeJson)
-                {
-                    runtimeReply?.TrySetResult(runtimeJson);
-                    Changed?.Invoke();
-                    continue;
-                }
-                if (message.Poses is { } moved)
-                {
-                    poseReply?.TrySetResult(moved);
-                    // Nothing moved, nothing to draw.
-                    if (moved.Length > 0)
-                    {
-                        Changed?.Invoke();
-                    }
-                    continue;
-                }
-                var next = message.Frame ?? throw new InvalidDataException("The Play worker sent an empty frame.");
-                lock (gate)
-                {
-                    latestFrame = new StudioPlayFrame(next.Bgra, (uint)next.Width, (uint)next.Height,
-                        next.CompletedTimestamp, Stopwatch.GetTimestamp(), next.AppliedInputSequence);
-                }
-                Volatile.Write(ref lastChildTimestamp, next.CompletedTimestamp);
-                firstFrame.TrySetResult();
-                Changed?.Invoke();
+                Deliver(message);
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException)
         {
-            ready.TrySetException(ex);
-            runtimeReply?.TrySetResult(null);
-            poseReply?.TrySetResult(null);
-            IsReady = false;
-            State = PlayState.Stopped;
-            if (!stopRequested)
-            {
-                transportFailure = ex;
-                _ = StopIfGenerationAsync(worker);
-            }
+            TransportFailed(ex, worker);
+        }
+    }
+
+    async Task AcceptHelloAsync(Stream source, CancellationToken cancellationToken)
+    {
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var helloBytes = await PlayWorkerProtocol.ReadControlAsync(source, cancellationToken).ConfigureAwait(false);
+        var hello = JsonSerializer.Deserialize<WorkerControl>(helloBytes, json)
+            ?? throw new InvalidDataException("Play worker sent an empty handshake.");
+        if (!IsExpectedHello(hello))
+        {
+            throw new InvalidDataException("Play worker handshake does not match the active session.");
+        }
+
+        IsReady = true;
+        Changed?.Invoke();
+        ready.TrySetResult();
+    }
+
+    bool IsExpectedHello(WorkerControl hello) =>
+        hello.Version == PlayWorkerProtocol.Version && hello.Kind == "hello" && hello.SessionId == sessionId
+        && hello.Generation == generation && hello.ProjectRevision == 1 && hello.Sequence == 0;
+
+    void Deliver(PlayWorkerServerMessage message)
+    {
+        if (message.ClipboardText is { } clipboardText)
+        {
+            QueueClipboard(clipboardText);
+        }
+        else if (message.RuntimeJson is { } runtimeJson)
+        {
+            runtimeReply?.TrySetResult(runtimeJson);
+            Changed?.Invoke();
+        }
+        else if (message.Poses is { } moved)
+        {
+            AnswerPoses(moved);
+        }
+        else
+        {
+            ShowFrame(message.Frame ?? throw new InvalidDataException("The Play worker sent an empty frame."));
+        }
+    }
+
+    void AnswerPoses(byte[] moved)
+    {
+        poseReply?.TrySetResult(moved);
+        // Nothing moved, nothing to draw.
+        if (moved.Length > 0)
+        {
             Changed?.Invoke();
         }
     }
 
-    ValueTask OnOutput(PlayProcessOutput output)
+    void QueueClipboard(string text)
     {
-        if (output.Stream == PlayProcessStream.StandardError)
+        lock (gate)
         {
-            lock (gate)
+            if (clipboardWrites.Count == 16)
             {
-                if (stderrHead.Count < StderrHeadLength)
-                {
-                    stderrHead.Add(output.Line);
-                }
-                else
-                {
-                    stderrTail.Enqueue(output.Line);
-                    if (stderrTail.Count > StderrTailLength)
-                    {
-                        stderrTail.Dequeue();
-                    }
-                }
+                clipboardWrites.Dequeue();
             }
+
+            clipboardWrites.Enqueue(text);
         }
-        // Output from a standby worker is only diagnostic: its startup text must not read as a Play log.
-        var text = ChildMessage(output.Line);
-        var target = IsEngineLine(text) ? studio : logger;
-        target.Log(playing ? ChildLogLevel(output) : LogLevel.Debug, "{Line}", text);
-        return ValueTask.CompletedTask;
     }
 
-    /// <summary>Removes the child logger's level prefix, since the mapped level already carries it.</summary>
-    internal static string ChildMessage(string line)
+    void ShowFrame(PlayWorkerFrame next)
     {
-        var prefix = ChildLevelPrefixes.FirstOrDefault(candidate =>
-            line.StartsWith(candidate, StringComparison.Ordinal));
-        return prefix is null ? line : line[prefix.Length..];
-    }
-
-    /// <summary>
-    /// Whether a child line names an engine category, such as <c>Turian[0]</c>: that is Studio output, not project output.
-    /// </summary>
-    internal static bool IsEngineLine(string text)
-    {
-        var match = ChildCategory.Match(text);
-        return match.Success && LogOrigin.IsInternal(match.Groups["category"].Value);
-    }
-
-    /// <summary>Maps the console level prefix the child's logger writes to a log level, else falls back to its stream.</summary>
-    internal static LogLevel ChildLogLevel(PlayProcessOutput output)
-    {
-        var line = output.Line;
-        return line switch
+        lock (gate)
         {
-            _ when line.StartsWith("crit:", StringComparison.Ordinal) => LogLevel.Critical,
-            _ when line.StartsWith("fail:", StringComparison.Ordinal) => LogLevel.Error,
-            _ when line.StartsWith("warn:", StringComparison.Ordinal) => LogLevel.Warning,
-            _ when line.StartsWith("info:", StringComparison.Ordinal) => LogLevel.Information,
-            _ when line.StartsWith("dbug:", StringComparison.Ordinal) => LogLevel.Debug,
-            _ when line.StartsWith("trce:", StringComparison.Ordinal) => LogLevel.Trace,
-            _ => output.Stream == PlayProcessStream.StandardError ? LogLevel.Error : LogLevel.Information,
-        };
+            latestFrame = new StudioPlayFrame(next.Bgra, (uint)next.Width, (uint)next.Height,
+                next.CompletedTimestamp, Stopwatch.GetTimestamp(), next.AppliedInputSequence);
+        }
+
+        Volatile.Write(ref lastChildTimestamp, next.CompletedTimestamp);
+        firstFrame.TrySetResult();
+        Changed?.Invoke();
+    }
+
+    void TransportFailed(Exception ex, long worker)
+    {
+        ready.TrySetException(ex);
+        runtimeReply?.TrySetResult(null);
+        poseReply?.TrySetResult(null);
+        IsReady = false;
+        State = PlayState.Stopped;
+        if (!stopRequested)
+        {
+            transportFailure = ex;
+            _ = StopIfGenerationAsync(worker);
+        }
+
+        Changed?.Invoke();
     }
 
     void OnExit(PlayProcessExit exit)

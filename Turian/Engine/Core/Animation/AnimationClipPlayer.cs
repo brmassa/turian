@@ -105,11 +105,16 @@ public sealed partial class AnimationClipPlayer
             return false;
         }
 
-        if (ReferenceEquals(target, skeleton))
+        if (!ReferenceEquals(target, skeleton))
         {
-            return true;
+            Retarget(skeleton);
         }
 
+        return true;
+    }
+
+    void Retarget(SkeletonAsset skeleton)
+    {
         var id = Clip.Skeleton?.AssetId ?? Guid.Empty;
         sourceSkeleton = Clip.SkeletonInstance
             ?? (id == Guid.Empty || id == skeleton.Id ? skeleton : owner.LoadSkeleton(id));
@@ -117,7 +122,6 @@ public sealed partial class AnimationClipPlayer
         map = sourceSkeleton is null ? null : AnimationRetargeter.For(sourceSkeleton, skeleton);
         source = map is { IsDirect: false } ? new AnimationPose(sourceSkeleton!.Names.Count) : null;
         PrepareRoot();
-        return true;
     }
 
     void SampleRaw(float at, AnimationPose pose)

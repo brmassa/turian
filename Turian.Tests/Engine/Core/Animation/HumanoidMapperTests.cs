@@ -133,6 +133,13 @@ public class HumanoidMapperTests
         (HumanoidBone.RightUpperArm, "UpperArm.R"), (HumanoidBone.LeftLowerLeg, "LowerLeg.L"),
         (HumanoidBone.RightIndex2, "Index2.R"));
 
+    /// <summary>The number of a 3ds Max biped's prefix is not part of the bone's name.</summary>
+    [Fact]
+    public void NumberedBiped() => Check(
+        vrm.Replace("J_Bip_C_", "Bip01_", StringComparison.Ordinal)
+            .Replace("J_Bip_", "Bip01_", StringComparison.Ordinal),
+        (HumanoidBone.Hips, "Bip01_Hips"), (HumanoidBone.LeftUpperArm, "Bip01_L_UpperArm"));
+
     /// <summary>VRM's exported names and Unity's humanoid names.</summary>
     [Fact]
     public void VrmAndUnity()

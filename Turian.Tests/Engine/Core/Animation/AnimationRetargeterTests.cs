@@ -127,6 +127,78 @@ public class AnimationRetargeterTests
         Assert.True(Vector3.Distance(Vector3.Transform(travel, turn) * 2, travelled) < 1e-3f, $"{travelled}");
     }
 
+    /// <summary>A Rigify character whose limbs and face hang beside the spine moves as if they hung under it.</summary>
+    [Fact]
+    public void LooseLimbsFollowTheBody()
+    {
+        var source = Humanoid(1, Quaternion.Identity, Quaternion.Identity, 0.3f, 1);
+        var from = new AnimationPose(source.Names.Count);
+        from.Reset(source);
+        foreach (var (bone, angle) in new[] { ("Hips", 0.5f), ("Spine", 0.7f), ("Head", -0.4f), ("LeftArm", 0.9f) })
+        {
+            var node = source.Names.IndexOf(bone);
+            from.Orientations[node] *= Quaternion.CreateFromAxisAngle(Vector3.UnitX, angle);
+            from.Driven[node] = true;
+        }
+
+        from.Positions[source.Names.IndexOf("Hips")] += new Vector3(0.1f, -0.2f, 0.3f);
+
+        var whole = Pose(beside: false);
+        var loose = Pose(beside: true);
+
+        Assert.Equal(whole.Count, loose.Count);
+        foreach (var (name, expected) in whole)
+        {
+            Assert.True(Vector3.Distance(expected.Position, loose[name].Position) < 1e-4f,
+                $"{name}: {expected.Position} {loose[name].Position}");
+            Assert.True(MathF.Abs(Quaternion.Dot(expected.Orientation, loose[name].Orientation)) > 0.99999f, name);
+        }
+
+        Dictionary<string, Transform> Pose(bool beside)
+        {
+            var (names, parents) = HumanoidBoneMapTests.Rigify(beside);
+            var globals = Array.ConvertAll(names, RigifyRest);
+            var target = Skeleton(names, parents, [.. globals.Select((global, i) =>
+                parents[i] < 0 ? global : global.RemoveParent(globals[parents[i]]))]);
+            Assert.True(target.IsHumanoid);
+            var to = new AnimationPose(names.Length);
+            to.Reset(target);
+            AnimationRetargeter.For(source, target).Apply(from, to);
+            return Globals(target, to).Zip(names).ToDictionary(static item => item.Second, static item => item.First);
+        }
+    }
+
+    // Where a Rigify bone rests, whatever it hangs from.
+    static Transform RigifyRest(string name)
+    {
+        var side = name.Contains(".L", StringComparison.Ordinal) ? 1 : -1;
+        var place = name.Replace("DEF-", "", StringComparison.Ordinal).Replace(".L", "", StringComparison.Ordinal)
+            .Replace(".R", "", StringComparison.Ordinal) switch
+        {
+            "rig" => Vector3.Zero,
+            "spine" => new(0, 1, 0),
+            "spine.001" => new(0, 1.1f, 0),
+            "spine.002" => new(0, 1.2f, 0),
+            "spine.003" => new(0, 1.35f, 0),
+            "spine.004" => new(0, 1.5f, 0),
+            "spine.005" => new(0, 1.55f, 0),
+            "spine.006" => new(0, 1.6f, 0),
+            "jaw" => new(0, 1.65f, 0.1f),
+            "shoulder" => new(0.03f * side, 1.45f, 0),
+            "upper_arm" => new(0.2f * side, 1.45f, 0),
+            "upper_arm.001" => new(0.35f * side, 1.45f, 0),
+            "forearm" => new(0.5f * side, 1.45f, 0),
+            "hand" => new(0.75f * side, 1.45f, 0),
+            "f_index.01" => new(0.85f * side, 1.45f, 0),
+            "thigh" => new(0.1f * side, 1, 0),
+            "thigh.001" => new(0.1f * side, 0.75f, 0),
+            "shin" => new(0.1f * side, 0.5f, 0),
+            "foot" => new(0.1f * side, 0.1f, 0),
+            _ => new Vector3(0.1f * side, 0.02f, 0.12f),
+        };
+        return new Transform { Position = place, Orientation = Quaternion.CreateFromYawPitchRoll(place.X, place.Y, 1) };
+    }
+
     /// <summary>
     /// One rig in two sizes shares joint turns even when the clip's file rests in a posed frame, as files holding
     /// only an animation do.
@@ -303,8 +375,38 @@ public class AnimationRetargeterTests
 
         Assert.Equal(reference.Rest[hand].Orientation, loaded.PoseRest[hand].Orientation);
         Assert.NotEqual(reference.Rest[hand].Orientation, loaded.Rest[hand].Orientation);
+        var broken = Skeleton(["a"], [-1]);
+        broken.Id = Guid.NewGuid();
+        broken.Parents = [3];
+        rig.Register(broken);
+        Assert.Null(SkeletonAsset.Resolve(rig.Database, broken.Id));
+        var lost = Skeleton(["a"], [-1]);
+        lost.Id = Guid.NewGuid();
+        lost.Humanoid = [7];
+        rig.Register(lost);
+        Assert.Null(SkeletonAsset.Resolve(rig.Database, lost.Id));
+        var unreadable = Posed(broken.Id);
+        Assert.Equal(unreadable.Rest, unreadable.PoseRest);
         var self = Posed(null);
         Assert.Equal(self.Rest, self.PoseRest);
         Assert.Null(Serializer.LoadData<SkeletonAsset>(Serializer.Serialize<Asset>(Skeleton(["a"], [-1])))!.ReferencePose);
+    }
+
+    /// <summary>The shortest turn between two directions covers opposite ones and ignores a missing one.</summary>
+    [Fact]
+    public void ArcTurnsOneDirectionOntoAnother()
+    {
+        foreach (var (from, to) in new[]
+                 {
+                     (Vector3.UnitX, -Vector3.UnitX), (Vector3.UnitY, -Vector3.UnitY), (Vector3.UnitX, Vector3.UnitZ),
+                 })
+        {
+            var turned = Vector3.Transform(from, AnimationRetargeter.Arc(from, to));
+            Assert.True(Vector3.Distance(to, turned) < 1e-4f, $"{from} to {to}: {turned}");
+        }
+
+        Assert.Equal(Quaternion.Identity, AnimationRetargeter.Arc(Vector3.Zero, Vector3.UnitX));
+        var bare = Skeleton(["a"], [-1]);
+        Assert.Null(AnimationRetargeter.BodyFrame(bare, [Transform.Identity]));
     }
 }

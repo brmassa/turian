@@ -52,9 +52,7 @@ public sealed partial class AnimationRetargeter
         this.target = target;
         map = new int[target.Names.Count];
         Array.Fill(map, -1);
-        if (ReferenceEquals(source, target)
-            || (source.Names.SequenceEqual(target.Names) && source.Parents.SequenceEqual(target.Parents)
-                && source.Rest.SequenceEqual(target.Rest)))
+        if (IsSameSkeleton(source, target))
         {
             IsDirect = true;
             return;
@@ -62,23 +60,20 @@ public sealed partial class AnimationRetargeter
 
         var sourceRest = Globals(source.Parents, source.PoseRest);
         var targetRest = Globals(target.Parents, target.PoseRest);
-        if (SharesRig(sourceRest, targetRest))
+        AttachLooseLimbs(Globals(target.Parents, target.Rest));
+        if (order.Length == 0 && SharesRig(sourceRest, targetRest))
         {
             sameRig = true;
             sourceHips = Node(source, HumanoidBone.Hips);
             targetHips = Node(target, HumanoidBone.Hips);
             hipRatio = LegLength(target, targetRest) / LegLength(source, sourceRest);
-            targetHipsParent = target.Parents[targetHips] < 0
-                ? Transform.Identity
-                : Globals(target.Parents, target.Rest)[target.Parents[targetHips]];
+            targetHipsParent = ParentRest(target, targetHips);
             MapByName();
             KeepBelowHips();
             return;
         }
 
-        if (!source.IsHumanoid || !target.IsHumanoid
-            || BodyFrame(source, sourceRest) is not { } sourceFrame
-            || BodyFrame(target, targetRest) is not { } targetFrame)
+        if (BodyFrames(sourceRest, targetRest) is not var (sourceFrame, targetFrame))
         {
             MapByName();
             return;
@@ -87,8 +82,39 @@ public sealed partial class AnimationRetargeter
         humanoid = true;
         posed = Posed(source);
         pre = Quaternion.Normalize(targetFrame * Quaternion.Inverse(sourceFrame));
+        post = MapHumanoid(sourceRest, targetRest);
+        sourceHips = Node(source, HumanoidBone.Hips);
+        targetHips = Node(target, HumanoidBone.Hips);
+        sourceHipsRest = sourceRest[sourceHips].Position;
+        targetHipsRest = targetRest[targetHips].Position;
+        var sourceHeight = HipHeight(source, sourceRest, sourceFrame);
+        var targetHeight = HipHeight(target, targetRest, targetFrame);
+        hipRatio = sourceHeight > 0 && targetHeight > 0 ? targetHeight / sourceHeight : 1;
+    }
+
+    static bool IsSameSkeleton(SkeletonAsset source, SkeletonAsset target) =>
+        ReferenceEquals(source, target)
+        || (source.Names.SequenceEqual(target.Names) && source.Parents.SequenceEqual(target.Parents)
+            && source.Rest.SequenceEqual(target.Rest));
+
+    static Transform ParentRest(SkeletonAsset skeleton, int node) =>
+        skeleton.Parents[node] < 0
+            ? Transform.Identity
+            : Globals(skeleton.Parents, skeleton.Rest)[skeleton.Parents[node]];
+
+    // Null unless both are humanoids whose rest poses give their body axes.
+    (Quaternion Source, Quaternion Target)? BodyFrames(Transform[] sourceRest, Transform[] targetRest) =>
+        source.IsHumanoid && target.IsHumanoid
+        && BodyFrame(source, sourceRest) is { } sourceFrame
+        && BodyFrame(target, targetRest) is { } targetFrame
+            ? (sourceFrame, targetFrame)
+            : null;
+
+    // Maps the humanoid bones both rigs have, and returns each mapped node's turn after the source's.
+    Quaternion[] MapHumanoid(Transform[] sourceRest, Transform[] targetRest)
+    {
         var alignment = Align(sourceRest, targetRest);
-        post = new Quaternion[map.Length];
+        var turns = new Quaternion[map.Length];
         for (var bone = 0; bone < target.Humanoid.Count; bone++)
         {
             var node = target.Humanoid[bone];
@@ -99,17 +125,11 @@ public sealed partial class AnimationRetargeter
             }
 
             map[node] = from;
-            post[node] = Quaternion.Normalize(Quaternion.Inverse(sourceRest[from].Orientation)
+            turns[node] = Quaternion.Normalize(Quaternion.Inverse(sourceRest[from].Orientation)
                 * Quaternion.Inverse(pre) * alignment[node] * targetRest[node].Orientation);
         }
 
-        sourceHips = Node(source, HumanoidBone.Hips);
-        targetHips = Node(target, HumanoidBone.Hips);
-        sourceHipsRest = sourceRest[sourceHips].Position;
-        targetHipsRest = targetRest[targetHips].Position;
-        var sourceHeight = HipHeight(source, sourceRest, sourceFrame);
-        var targetHeight = HipHeight(target, targetRest, targetFrame);
-        hipRatio = sourceHeight > 0 && targetHeight > 0 ? targetHeight / sourceHeight : 1;
+        return turns;
     }
 
     /// <summary>Gets a value indicating whether both skeletons are the same, so no conversion is needed.</summary>
@@ -150,13 +170,18 @@ public sealed partial class AnimationRetargeter
         }
         else
         {
-            for (var i = 0; i < map.Length; i++)
+            ApplyByName(from, to);
+        }
+    }
+
+    void ApplyByName(AnimationPose from, AnimationPose to)
+    {
+        for (var i = 0; i < map.Length; i++)
+        {
+            if (map[i] >= 0 && from.Driven[map[i]])
             {
-                if (map[i] >= 0 && from.Driven[map[i]])
-                {
-                    to[i] = from[map[i]];
-                    to.Driven[i] = true;
-                }
+                to[i] = from[map[i]];
+                to.Driven[i] = true;
             }
         }
     }
@@ -242,29 +267,7 @@ public sealed partial class AnimationRetargeter
     // The model-space turn of each target node's rest that makes its limbs point the way the source's do.
     Quaternion[] Align(Transform[] sourceRest, Transform[] targetRest)
     {
-        var next = new (int Target, Vector3 Direction)?[map.Length];
-        foreach (var limb in limbs)
-        {
-            var node = Node(target, limb[0]);
-            var from = Node(source, limb[0]);
-            if (node < 0 || from < 0)
-            {
-                continue;
-            }
-
-            foreach (var child in limb.AsSpan(1))
-            {
-                var targetChild = Node(target, child);
-                var sourceChild = Node(source, child);
-                if (targetChild >= 0 && sourceChild >= 0)
-                {
-                    next[node] = (targetChild,
-                        Vector3.Transform(sourceRest[sourceChild].Position - sourceRest[from].Position, pre));
-                    break;
-                }
-            }
-        }
-
+        var next = LimbDirections(sourceRest);
         var leftFoot = Node(target, HumanoidBone.LeftFoot);
         var rightFoot = Node(target, HumanoidBone.RightFoot);
         var alignment = new Quaternion[map.Length];
@@ -283,49 +286,96 @@ public sealed partial class AnimationRetargeter
         return alignment;
     }
 
+    // Per target node, the child its limb points at and where the source's counterpart points.
+    (int Target, Vector3 Direction)?[] LimbDirections(Transform[] sourceRest)
+    {
+        var next = new (int Target, Vector3 Direction)?[map.Length];
+        foreach (var limb in limbs)
+        {
+            var node = Node(target, limb[0]);
+            var from = Node(source, limb[0]);
+            if (node >= 0 && from >= 0)
+            {
+                next[node] = LimbDirection(limb, sourceRest, from);
+            }
+        }
+
+        return next;
+    }
+
+    // The first of the limb's child bones both rigs have.
+    (int Target, Vector3 Direction)? LimbDirection(HumanoidBone[] limb, Transform[] sourceRest, int from)
+    {
+        foreach (var child in limb.AsSpan(1))
+        {
+            var targetChild = Node(target, child);
+            var sourceChild = Node(source, child);
+            if (targetChild >= 0 && sourceChild >= 0)
+            {
+                return (targetChild,
+                    Vector3.Transform(sourceRest[sourceChild].Position - sourceRest[from].Position, pre));
+            }
+        }
+
+        return null;
+    }
+
     void ApplyHumanoid(AnimationPose from, AnimationPose to)
     {
         var sources = ArrayPool<Transform>.Shared.Rent(from.Count);
         var moved = ArrayPool<bool>.Shared.Rent(from.Count);
         var globals = ArrayPool<Transform>.Shared.Rent(map.Length);
-        for (var i = 0; i < from.Count; i++)
+        SourceGlobals(from, sources, moved);
+        for (var step = 0; step < map.Length; step++)
         {
-            var parent = source.Parents[i];
-            sources[i] = parent < 0 ? from[i] : from[i].AddParent(sources[parent]);
-            moved[i] = from.Driven[i] || posed[i] || (parent >= 0 && moved[parent]);
-        }
-
-        for (var i = 0; i < map.Length; i++)
-        {
+            var i = order.Length > 0 ? order[step] : step;
             var parent = target.Parents[i];
             var above = parent < 0 ? Transform.Identity : globals[parent];
-            var follows = map[i];
-            if (follows < 0 || !moved[follows])
+            var local = Placed(i, above, globals);
+            var follows = map[i] >= 0 && moved[map[i]];
+            if (follows)
             {
-                globals[i] = target.Rest[i].AddParent(above);
-                continue;
+                local = Follow(i, local, sources, above);
             }
 
-            var orientation = Quaternion.Normalize(pre * sources[follows].Orientation * post[i]);
-            var local = target.Rest[i] with { Orientation = Quaternion.Inverse(above.Orientation) * orientation };
-            if (i == targetHips)
+            if (follows || IsLoose(i))
             {
-                var travel = Vector3.Transform(sources[sourceHips].Position - sourceHipsRest, pre) * hipRatio;
-                var offset = targetHipsRest + travel - above.Position;
-                local = local with
-                {
-                    Position = Vector3.Transform(offset, Quaternion.Inverse(above.Orientation)) / above.Scale,
-                };
+                to[i] = local;
+                to.Driven[i] = true;
             }
 
-            to[i] = local;
-            to.Driven[i] = true;
             globals[i] = local.AddParent(above);
         }
 
         ArrayPool<Transform>.Shared.Return(sources);
         ArrayPool<bool>.Shared.Return(moved);
         ArrayPool<Transform>.Shared.Return(globals);
+    }
+
+    // The source's model-space transforms, and which of its nodes are away from the reference pose.
+    void SourceGlobals(AnimationPose from, Transform[] sources, bool[] moved)
+    {
+        for (var i = 0; i < from.Count; i++)
+        {
+            var parent = source.Parents[i];
+            sources[i] = parent < 0 ? from[i] : from[i].AddParent(sources[parent]);
+            moved[i] = from.Driven[i] || posed[i] || (parent >= 0 && moved[parent]);
+        }
+    }
+
+    // The node's place turned with its source node, the hips moved as far as the source's travelled.
+    Transform Follow(int i, Transform place, Transform[] sources, Transform above)
+    {
+        var orientation = Quaternion.Normalize(pre * sources[map[i]].Orientation * post[i]);
+        var local = place with { Orientation = Quaternion.Inverse(above.Orientation) * orientation };
+        if (i != targetHips)
+        {
+            return local;
+        }
+
+        var travel = Vector3.Transform(sources[sourceHips].Position - sourceHipsRest, pre) * hipRatio;
+        var offset = targetHipsRest + travel - above.Position;
+        return local with { Position = Vector3.Transform(offset, Quaternion.Inverse(above.Orientation)) / above.Scale };
     }
 
     void MapByName()

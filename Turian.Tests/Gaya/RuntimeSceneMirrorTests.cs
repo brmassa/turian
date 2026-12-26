@@ -94,13 +94,15 @@ public sealed class RuntimeSceneMirrorTests
             return (JsonObject?)arguments[0]!.GetType().GetProperty("Patch")!.GetValue(arguments[0]);
         }
 
-        internal void Answer(byte[] scene)
+        internal void Answer(byte[] scene, bool expectFailure = false)
         {
             var reply = (TaskCompletionSource<byte[]?>)typeof(StudioPlayProcessSession)
                 .GetField("runtimeReply", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Session)!;
             reply.SetResult([.. "{}\n"u8, .. scene]);
-            ((Task)typeof(RuntimeSceneMirror).GetField("request", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(Mirror)!).Wait(TestContext.Current.CancellationToken);
+            var request = (Task)typeof(RuntimeSceneMirror)
+                .GetField("request", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Mirror)!;
+            Assert.True(SpinWait.SpinUntil(() => request.IsCompleted, TimeSpan.FromSeconds(10)));
+            Assert.Equal(expectFailure, request.IsFaulted);
             typeof(RuntimeSceneMirror).GetField("requested", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(Mirror, long.MaxValue);
             Mirror.Tick();
@@ -335,6 +337,21 @@ public sealed class RuntimeSceneMirrorTests
 
         Assert.Equal([0f, 0.5f], shown.MorphWeights);
         Assert.Equal(edits, host.Tree.RuntimeEdits);
+
+        // A scene older than the stream takes neither the weights nor a position back.
+        var moved = host.Worker.Children[1];
+        moved.Position = new Vector3(3, 0, 0);
+        host.Stream(poses);
+        moved.Position = Vector3.Zero;
+        game.MorphWeights[1] = 0f;
+        // Something new, or the same answer as before is not read at all.
+        host.Worker.Name = "Later";
+        host.Sync();
+        Assert.Equal("Later", host.Shown.Name);
+        Assert.Equal([0f, 0.5f], shown.MorphWeights);
+        Assert.Equal(new Vector3(3, 0, 0), host.Shown.Children[1].Position);
+        moved.Position = new Vector3(3, 0, 0);
+        game.MorphWeights[1] = 0.5f;
         Assert.True(poses.Capture(host.Worker).IsEmpty);
 
         host.Shown.Children[1].Name = "Typed";
@@ -348,6 +365,23 @@ public sealed class RuntimeSceneMirrorTests
         host.Stream(poses);
 
         Assert.Equal([1f, 0.5f], shown.MorphWeights);
+    }
+
+    /// <summary>An answer that cannot be read leaves the last scene shown.</summary>
+    [Fact]
+    public void UnreadableAnswerKeepsTheShownScene()
+    {
+        using var host = new Harness();
+        host.Sync();
+        var shown = host.Shown;
+
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            host.Send();
+            host.Answer("not a scene"u8.ToArray(), expectFailure: true);
+        }
+
+        Assert.Same(shown, host.Shown);
     }
 
     static void Apply(Node live, JsonObject patch)

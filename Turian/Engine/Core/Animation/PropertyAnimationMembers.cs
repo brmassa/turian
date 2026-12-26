@@ -7,6 +7,12 @@ namespace Turian.Engine.Core;
 [PublicAPI]
 public static class PropertyMembers
 {
+    static readonly HashSet<Type> Supported =
+    [
+        typeof(float), typeof(double), typeof(int), typeof(bool),
+        typeof(Vector2), typeof(Vector3), typeof(Vector4), typeof(Color), typeof(Quaternion),
+    ];
+
     static readonly ConditionalWeakTable<Type, Dictionary<string, PropertyMember>> Generated = [];
     static readonly ConditionalWeakTable<Type, Dictionary<string, PropertyMember>> Reflected = [];
 
@@ -28,9 +34,7 @@ public static class PropertyMembers
     public static bool Supports(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return type.IsEnum || type == typeof(float) || type == typeof(double) || type == typeof(int)
-            || type == typeof(bool) || type == typeof(Vector2) || type == typeof(Vector3) || type == typeof(Vector4)
-            || type == typeof(Color) || type == typeof(Quaternion);
+        return type.IsEnum || Supported.Contains(type);
     }
 
     /// <summary>Lists the animatable properties of a component type, by name.</summary>
@@ -63,24 +67,30 @@ public static class PropertyMembers
 
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (property is { GetMethod.IsPublic: true, SetMethod.IsPublic: true }
-                && property.GetIndexParameters().Length == 0
-                && Supports(property.PropertyType)
-                && property.GetCustomAttribute<JsonIgnoreAttribute>() is null)
+            if (IsAnimatable(property))
             {
-                var member = typeof(PropertyMember<,>).MakeGenericType(type, property.PropertyType);
-                table.TryAdd(property.Name, (PropertyMember)Activator.CreateInstance(member,
-                    BindingFlags.Instance | BindingFlags.NonPublic, null,
-                    [
-                        property.Name,
-                        property.GetMethod.CreateDelegate(typeof(Func<,>).MakeGenericType(type, property.PropertyType)),
-                        property.SetMethod.CreateDelegate(
-                            typeof(Action<,>).MakeGenericType(type, property.PropertyType)),
-                    ], null)!);
+                table.TryAdd(property.Name, Accessor(type, property));
             }
         }
 
         return table;
+    }
+
+    static bool IsAnimatable(PropertyInfo property) =>
+        property is { GetMethod.IsPublic: true, SetMethod.IsPublic: true }
+        && property.GetIndexParameters().Length == 0
+        && Supports(property.PropertyType)
+        && property.GetCustomAttribute<JsonIgnoreAttribute>() is null;
+
+    static PropertyMember Accessor(Type type, PropertyInfo property)
+    {
+        var member = typeof(PropertyMember<,>).MakeGenericType(type, property.PropertyType);
+        return (PropertyMember)Activator.CreateInstance(member, BindingFlags.Instance | BindingFlags.NonPublic, null,
+            [
+                property.Name,
+                property.GetMethod!.CreateDelegate(typeof(Func<,>).MakeGenericType(type, property.PropertyType)),
+                property.SetMethod!.CreateDelegate(typeof(Action<,>).MakeGenericType(type, property.PropertyType)),
+            ], null)!;
     }
 }
 
@@ -145,109 +155,128 @@ static class PropertyValues
 {
     internal static Vector4 Pack<T>(T value) where T : struct
     {
-        if (typeof(T) == typeof(float))
+        if (typeof(T) == typeof(Vector2) || typeof(T) == typeof(Vector3) || typeof(T) == typeof(Vector4))
         {
-            return new(Unsafe.As<T, float>(ref value), 0, 0, 0);
+            return PackVector(value);
         }
 
-        if (typeof(T) == typeof(double))
+        if (typeof(T) == typeof(Quaternion) || typeof(T) == typeof(Color))
         {
-            return new((float)Unsafe.As<T, double>(ref value), 0, 0, 0);
+            return PackRotationOrColor(value);
         }
 
-        if (typeof(T) == typeof(int))
-        {
-            return new(Unsafe.As<T, int>(ref value), 0, 0, 0);
-        }
+        return new(PackScalar(value), 0, 0, 0);
+    }
 
-        if (typeof(T) == typeof(bool))
-        {
-            return new(Unsafe.As<T, bool>(ref value) ? 1 : 0, 0, 0, 0);
-        }
-
+    static Vector4 PackVector<T>(T value) where T : struct
+    {
         if (typeof(T) == typeof(Vector2))
         {
             return new(Unsafe.As<T, Vector2>(ref value), 0, 0);
         }
 
-        if (typeof(T) == typeof(Vector3))
-        {
-            return new(Unsafe.As<T, Vector3>(ref value), 0);
-        }
+        return typeof(T) == typeof(Vector3)
+            ? new(Unsafe.As<T, Vector3>(ref value), 0)
+            : Unsafe.As<T, Vector4>(ref value);
+    }
 
-        if (typeof(T) == typeof(Vector4))
-        {
-            return Unsafe.As<T, Vector4>(ref value);
-        }
-
+    static Vector4 PackRotationOrColor<T>(T value) where T : struct
+    {
         if (typeof(T) == typeof(Quaternion))
         {
             return PropertyTrack.Pack(Unsafe.As<T, Quaternion>(ref value));
         }
 
-        if (typeof(T) == typeof(Color))
-        {
-            var color = Unsafe.As<T, Color>(ref value);
-            return new(color.R, color.G, color.B, color.A);
-        }
-
-        return new(Unsafe.SizeOf<T>() switch
-        {
-            1 => Unsafe.As<T, sbyte>(ref value),
-            2 => Unsafe.As<T, short>(ref value),
-            8 => Unsafe.As<T, long>(ref value),
-            _ => Unsafe.As<T, int>(ref value),
-        }, 0, 0, 0);
+        var color = Unsafe.As<T, Color>(ref value);
+        return new(color.R, color.G, color.B, color.A);
     }
 
-    internal static T Unpack<T>(Vector4 v) where T : struct
+    static float PackScalar<T>(T value) where T : struct
     {
         if (typeof(T) == typeof(float))
         {
-            return As<float, T>(v.X);
+            return Unsafe.As<T, float>(ref value);
         }
 
         if (typeof(T) == typeof(double))
         {
-            return As<double, T>(v.X);
+            return (float)Unsafe.As<T, double>(ref value);
         }
 
         if (typeof(T) == typeof(int))
         {
-            return As<int, T>((int)MathF.Round(v.X));
+            return Unsafe.As<T, int>(ref value);
         }
 
         if (typeof(T) == typeof(bool))
         {
-            return As<bool, T>(v.X >= 0.5f);
+            return Unsafe.As<T, bool>(ref value) ? 1 : 0;
         }
 
+        return PackEnum(value);
+    }
+
+    static float PackEnum<T>(T value) where T : struct => Unsafe.SizeOf<T>() switch
+    {
+        1 => Unsafe.As<T, sbyte>(ref value),
+        2 => Unsafe.As<T, short>(ref value),
+        8 => Unsafe.As<T, long>(ref value),
+        _ => Unsafe.As<T, int>(ref value),
+    };
+
+    internal static T Unpack<T>(Vector4 v) where T : struct
+    {
+        if (typeof(T) == typeof(Vector2) || typeof(T) == typeof(Vector3) || typeof(T) == typeof(Vector4))
+        {
+            return UnpackVector<T>(v);
+        }
+
+        if (typeof(T) == typeof(Quaternion) || typeof(T) == typeof(Color))
+        {
+            return UnpackRotationOrColor<T>(v);
+        }
+
+        return UnpackScalar<T>(v.X);
+    }
+
+    static T UnpackVector<T>(Vector4 v) where T : struct
+    {
         if (typeof(T) == typeof(Vector2))
         {
             return As<Vector2, T>(new(v.X, v.Y));
         }
 
-        if (typeof(T) == typeof(Vector3))
+        return typeof(T) == typeof(Vector3) ? As<Vector3, T>(new(v.X, v.Y, v.Z)) : As<Vector4, T>(v);
+    }
+
+    static T UnpackRotationOrColor<T>(Vector4 v) where T : struct =>
+        typeof(T) == typeof(Quaternion)
+            ? As<Quaternion, T>(PropertyTrack.Unpack(v))
+            : As<Color, T>(new(v.X, v.Y, v.Z, v.W));
+
+    static T UnpackScalar<T>(float x) where T : struct
+    {
+        if (typeof(T) == typeof(float))
         {
-            return As<Vector3, T>(new(v.X, v.Y, v.Z));
+            return As<float, T>(x);
         }
 
-        if (typeof(T) == typeof(Vector4))
+        if (typeof(T) == typeof(double))
         {
-            return As<Vector4, T>(v);
+            return As<double, T>(x);
         }
 
-        if (typeof(T) == typeof(Quaternion))
+        if (typeof(T) == typeof(int))
         {
-            return As<Quaternion, T>(PropertyTrack.Unpack(v));
+            return As<int, T>((int)MathF.Round(x));
         }
 
-        if (typeof(T) == typeof(Color))
-        {
-            return As<Color, T>(new(v.X, v.Y, v.Z, v.W));
-        }
+        return typeof(T) == typeof(bool) ? As<bool, T>(x >= 0.5f) : UnpackEnum<T>(x);
+    }
 
-        var number = (long)MathF.Round(v.X);
+    static T UnpackEnum<T>(float x) where T : struct
+    {
+        var number = (long)MathF.Round(x);
         return Unsafe.SizeOf<T>() switch
         {
             1 => As<byte, T>(unchecked((byte)number)),

@@ -15,6 +15,7 @@ namespace Turian.Engine.Core;
 /// <param name="Blended">True when the draw is alpha-blended and is recorded after every opaque draw.</param>
 /// <param name="ViewDepth">The view-space depth of a blended draw's bounds centre; the farther draw is recorded first.</param>
 /// <param name="CastShadows">False when the draw is left out of shadow maps.</param>
+/// <param name="Placement">Where the component is now and was a frame ago.</param>
 /// <param name="PipelineOrder">The pipeline's <see cref="RenderList.OrderOf"/> number; draws of one pipeline run together.</param>
 readonly record struct DrawItem(
     VulkanModel Model,
@@ -31,7 +32,8 @@ readonly record struct DrawItem(
     bool Blended = false,
     float ViewDepth = 0f,
     int PipelineOrder = 0,
-    bool CastShadows = true);
+    bool CastShadows = true,
+    WorldBoundsCache? Placement = null);
 
 /// <summary>
 /// The scene content one frame draws: models and lights gathered from a structural index, and the submesh draws sorted so

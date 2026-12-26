@@ -195,13 +195,20 @@ public partial class AnimationClipAsset
         int valueStart)
     {
         var perKey = interpolation == AnimationInterpolation.CubicSpline ? width * 3 : width;
-        if (node < 0 || interpolation > AnimationInterpolation.CubicSpline || keyCount < 1
-            || timeStart < 0 || (long)timeStart + keyCount > Times.Length
-            || valueStart < 0 || valueStart + (keyCount * perKey) > Values.Length)
+        if (node < 0 || interpolation > AnimationInterpolation.CubicSpline
+            || !Holds(Times, timeStart, keyCount, keyCount) || !Holds(Values, valueStart, keyCount, keyCount * perKey))
         {
             throw new InvalidDataException("An animation track is out of range.");
         }
 
+        ValidateAscending(keyCount, timeStart);
+    }
+
+    static bool Holds(float[] data, int start, int keyCount, long length) =>
+        keyCount >= 1 && start >= 0 && start + length <= data.Length;
+
+    void ValidateAscending(int keyCount, int timeStart)
+    {
         for (var key = timeStart + 1; key < timeStart + keyCount; key++)
         {
             if (!(Times[key] >= Times[key - 1]))

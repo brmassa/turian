@@ -15,6 +15,9 @@ sealed class SceneFrame
     /// <summary>The camera's matrix a frame ago, or this frame's without history.</summary>
     public Matrix4x4 PreviousViewProjection;
 
+    /// <summary>How far <see cref="ViewProjection"/> moves the scene off its place, in clip space.</summary>
+    public Vector2 Jitter;
+
     /// <summary>The settings this frame renders with.</summary>
     public QualitySettings Quality;
 

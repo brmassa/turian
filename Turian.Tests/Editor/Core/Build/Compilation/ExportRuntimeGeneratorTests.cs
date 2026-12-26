@@ -57,7 +57,7 @@ public sealed class ExportRuntimeGeneratorTests
         }
     }
 
-    /// <summary>Manifest ids win for writing while declared ids remain readable aliases.</summary>
+    /// <summary>Manifest ids win for writing while declared ids remain readable aliases, for each file of a partial class.</summary>
     [Fact]
     public void CompositionRootsBothIdsAndOrdersModulesWithoutRuntimeDiscovery()
     {
@@ -87,15 +87,21 @@ public sealed class ExportRuntimeGeneratorTests
             paths.Select(static path => MetadataReference.CreateFromFile(path)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var id = Guid.Parse("f6f3dc8d-252c-43b7-8c66-e850b7191277");
+        var otherFile = Guid.Parse("0c6c3c0e-4d0b-4a51-9a3f-6f0d2a6f8a11");
         var manifest = new UserCodeTypeManifest
         {
-            Types = [new UserCodeTypeEntry { FullyQualifiedName = "Usercode.Probe", TypeId = id }]
+            Types =
+            [
+                new UserCodeTypeEntry { FullyQualifiedName = "Usercode.Probe", TypeId = id },
+                new UserCodeTypeEntry { FullyQualifiedName = "Usercode.Probe", TypeId = otherFile },
+            ]
         };
 
         var generated = ExportRuntimeGenerator.GenerateSource(compilation, manifest);
 
         Assert.Contains("a5846b25-f72a-4449-8912-d601a2054e3c", generated);
         Assert.Contains(id.ToString(), generated);
+        Assert.Contains(otherFile.ToString(), generated);
         Assert.True(generated.IndexOf("a5846b25-f72a-4449-8912-d601a2054e3c", StringComparison.Ordinal)
                     < generated.IndexOf(id.ToString(), StringComparison.Ordinal));
         Assert.Contains("GeneratedObjectFactory.Register<global::Usercode.Probe>()", generated);

@@ -5,7 +5,7 @@ public static partial class HumanoidMapper
     // One detection run: the parts set by hand are fixed first and the rest is guessed around them.
     sealed class Guesser
     {
-        const string rigifyRoot = "DEF-spine";
+        const string rigifyRoot = RigifyPrefix + "spine";
 
         readonly IReadOnlyList<string> names;
         readonly IReadOnlyList<int> parents;
@@ -24,6 +24,12 @@ public static partial class HumanoidMapper
             for (var i = 0; rigify < 0 && i < keys.Length; i++)
             {
                 rigify = Plain(i).SequenceEqual(rigifyRoot) ? i : -1;
+            }
+
+            // A whole Rigify rig also has control bones with plain names such as "hips"; only these move the mesh.
+            for (var i = 0; rigify >= 0 && i < keys.Length; i++)
+            {
+                keys[i] = Plain(i).StartsWith(RigifyPrefix, StringComparison.Ordinal) ? keys[i] : (string.Empty, 0);
             }
 
             Array.Fill(bones, -1);
@@ -105,10 +111,14 @@ public static partial class HumanoidMapper
         void Assign(HumanoidBone bone, int side, HumanoidBone parent, params ReadOnlySpan<string> aliases)
         {
             var under = Get(parent);
-            if (under >= 0 || required.Contains(parent))
+            if (under < 0 && !required.Contains(parent))
             {
-                Set(bone, Find(side, under, aliases));
+                return;
             }
+
+            var node = Find(side, under, aliases);
+            // Rigify's own bones hang the limbs beside the spine instead of under it.
+            Set(bone, node < 0 && rigify >= 0 ? Find(side, -1, aliases) : node);
         }
 
         void Trunk()
@@ -207,6 +217,12 @@ public static partial class HumanoidMapper
                 }
             }
 
+            // With the arms beside the spine, only Rigify's own human tells: two neck bones below the head.
+            if (top < 0 && rigify >= 0 && spine.Count > 3)
+            {
+                top = spine.Count - 3;
+            }
+
             if (top >= 0 && top < spine.Count - 1)
             {
                 Set(HumanoidBone.Neck, spine[top + 1]);
@@ -236,12 +252,6 @@ public static partial class HumanoidMapper
             var lower = Sided(HumanoidBone.LeftLowerLeg, HumanoidBone.RightLowerLeg);
             var foot = Sided(HumanoidBone.LeftFoot, HumanoidBone.RightFoot);
             Assign(upper, side, HumanoidBone.Hips, "upperleg", "upleg", "thigh");
-            // Some Rigify exports put the thighs beside the hips instead of under them.
-            if (Get(upper) < 0 && rigify >= 0 && Get(HumanoidBone.Hips) == rigify)
-            {
-                Set(upper, Find(side, parents[rigify], "thigh"));
-            }
-
             Assign(lower, side, upper, "lowerleg", "leg", "calf", "shin");
             Assign(foot, side, lower, "foot");
             Assign(Sided(HumanoidBone.LeftToes, HumanoidBone.RightToes), side, foot, "toes", "toebase", "toe", "ball");

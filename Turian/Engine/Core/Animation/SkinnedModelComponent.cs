@@ -42,18 +42,23 @@ public partial class SkinnedModelComponent : ModelComponent
         var root = SkeletonRoot is { IsDestroyed: false } assigned ? assigned : DefaultRoot(node);
         if (!ReferenceEquals(root, boundRoot) || HasDestroyedJoint())
         {
-            var bound = SkeletonBinding.Bind(root, skeleton);
-            joints = new Node?[skin!.Joints.Count];
-            for (var i = 0; i < joints.Length; i++)
-            {
-                var index = skin.Joints[i];
-                joints[i] = index >= 0 && index < bound.Length ? bound[index] : null;
-            }
-
-            boundRoot = root;
+            BindJoints(root, skeleton);
         }
 
         return true;
+    }
+
+    void BindJoints(Node root, SkeletonAsset target)
+    {
+        var bound = SkeletonBinding.Bind(root, target);
+        joints = new Node?[skin!.Joints.Count];
+        for (var i = 0; i < joints.Length; i++)
+        {
+            var index = skin.Joints[i];
+            joints[i] = index >= 0 && index < bound.Length ? bound[index] : null;
+        }
+
+        boundRoot = root;
     }
 
     /// <summary>
@@ -83,26 +88,32 @@ public partial class SkinnedModelComponent : ModelComponent
         var toMesh = WorldToMesh();
         for (var i = 0; i < count; i++)
         {
-            var local = skin!.JointBounds[i];
-            if (morphRadius > 0 && !local.IsEmpty && i < skin.InverseBinds.Count)
-            {
-                // Joint bounds are in joint space, so the radius is scaled into it.
-                var margin = new Vector3(morphRadius * LongestAxis(skin.InverseBinds[i]));
-                local = new Bounds(local.Min - margin, local.Max + margin);
-            }
-
+            var local = MorphedJointBounds(i, morphRadius);
             if (joints[i] is { } joint)
             {
                 bounds = bounds.Encapsulate(
                     ModelBoundsUtility.ToWorldBounds(local, joint.GlobalTransform.Matrix4X4() * toMesh));
             }
-            else if (i < skin.InverseBinds.Count && Matrix4x4.Invert(skin.InverseBinds[i], out var bind))
+            else if (i < skin!.InverseBinds.Count && Matrix4x4.Invert(skin.InverseBinds[i], out var bind))
             {
                 bounds = bounds.Encapsulate(ModelBoundsUtility.ToWorldBounds(local, bind));
             }
         }
 
         return bounds;
+    }
+
+    Bounds MorphedJointBounds(int i, float morphRadius)
+    {
+        var local = skin!.JointBounds[i];
+        if (!(morphRadius > 0) || local.IsEmpty || i >= skin.InverseBinds.Count)
+        {
+            return local;
+        }
+
+        // Joint bounds are in joint space, so the radius is scaled into it.
+        var margin = new Vector3(morphRadius * LongestAxis(skin.InverseBinds[i]));
+        return new Bounds(local.Min - margin, local.Max + margin);
     }
 
     static float LongestAxis(Matrix4x4 m) => MathF.Sqrt(MathF.Max(

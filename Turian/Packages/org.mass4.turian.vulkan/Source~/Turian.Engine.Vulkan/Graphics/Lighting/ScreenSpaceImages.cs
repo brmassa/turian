@@ -26,9 +26,14 @@ sealed class ScreenSpaceImages : IDisposable
     /// <summary>The filtered reflections of this frame and the one before, which take turns.</summary>
     public GpuImage[]? History { get; }
 
-    /// <summary>Creates the images; those the lit shaders may sample start neutral and in the shader-read layout.</summary>
+    /// <summary>How far each pixel's surface moved since the previous frame; see <see cref="MotionPass"/>.</summary>
+    public GpuImage? Motion { get; }
+
+    /// <summary>
+    /// Creates the images; those sampled without being written first start neutral and in the shader-read layout.
+    /// </summary>
     public ScreenSpaceImages(Vulkan vulkan, Extent2D extent, ScreenSpaceQuality? occlusion,
-        ScreenSpaceQuality? reflections)
+        ScreenSpaceQuality? reflections, bool motion)
     {
         const ImageUsageFlags computed = ImageUsageFlags.StorageBit | ImageUsageFlags.SampledBit;
         const ImageUsageFlags lit = computed | ImageUsageFlags.TransferDstBit;
@@ -55,11 +60,18 @@ sealed class ScreenSpaceImages : IDisposable
             ];
         }
 
+        if (motion)
+        {
+            Motion = new GpuImage(vulkan, extent, MotionPass.Format, ImageUsageFlags.ColorAttachmentBit
+                | ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit);
+        }
+
         vulkan.Device.RunOnce(commandBuffer =>
         {
             Neutral(commandBuffer, Occlusion, 1f);
             Neutral(commandBuffer, History?[0], 0f);
             Neutral(commandBuffer, History?[1], 0f);
+            Neutral(commandBuffer, Motion, MotionPass.Still);
         });
     }
 
@@ -73,6 +85,7 @@ sealed class ScreenSpaceImages : IDisposable
         Trace?.Dispose();
         History?[0].Dispose();
         History?[1].Dispose();
+        Motion?.Dispose();
     }
 
     static Extent2D Scaled(Extent2D extent, float scale) => new(

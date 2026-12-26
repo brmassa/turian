@@ -39,13 +39,17 @@ public class VulkanModel : Model
 
         if (deforms)
         {
-            var words = skinned ? MemoryMarshal.Cast<SkinVertex, uint>(builder.SkinVertices.AsSpan()) : [];
-            var deltas = MemoryMarshal.Cast<float, uint>((builder.MorphDeltas ?? []).AsSpan());
-            MorphStart = (uint)words.Length;
-            uint[] data = [.. words, .. deltas];
-            DeformBuffer = Upload(data.Length > 0 ? data : [0], BufferUsageFlags.StorageBufferBit);
+            (DeformBuffer, MorphStart) = UploadDeforms(builder, skinned);
             VertexRanges = RangesOf(builder.Indices);
         }
+    }
+
+    (Buffer Buffer, uint MorphStart) UploadDeforms(ModelBuilder builder, bool skinned)
+    {
+        var words = skinned ? MemoryMarshal.Cast<SkinVertex, uint>(builder.SkinVertices.AsSpan()) : [];
+        var deltas = MemoryMarshal.Cast<float, uint>((builder.MorphDeltas ?? []).AsSpan());
+        uint[] data = [.. words, .. deltas];
+        return (Upload(data.Length > 0 ? data : [0], BufferUsageFlags.StorageBufferBit), (uint)words.Length);
     }
 
     /// <summary>
@@ -71,6 +75,9 @@ public class VulkanModel : Model
 
     /// <summary>The vertex buffer; a storage buffer too when the model is skinned or has morph targets.</summary>
     internal Buffer VertexBuffer => vertexBuffer;
+
+    /// <summary>The vertices of the previous frame, when this frame gave the model another pose.</summary>
+    internal Buffer? PreviousVertices { get; set; }
 
     /// <summary>Whether the vertices have joint influences.</summary>
     internal bool IsSkinned { get; }

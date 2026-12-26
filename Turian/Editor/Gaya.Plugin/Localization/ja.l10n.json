@@ -3559,6 +3559,12 @@
             "state": "translated"
         },
         {
+            "key": "Motion",
+            "source": "Motion",
+            "translation": "モーション",
+            "state": "translated"
+        },
+        {
             "key": "Move",
             "source": "Move",
             "translation": "移動",

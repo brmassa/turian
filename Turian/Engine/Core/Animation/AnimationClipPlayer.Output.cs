@@ -51,16 +51,17 @@ public sealed partial class AnimationClipPlayer
             {
                 var i = forward ? n : markers.Length - 1 - n;
                 var at = markers[i].Time;
-                var crossed = forward
-                    ? at <= to && (at > from || (inclusive && at >= from))
-                    : at >= to && (at < from || (inclusive && at <= from));
-                if (crossed)
+                if (Crosses(at, from, to, forward, inclusive))
                 {
                     into.Enqueue(new AnimationEvent(owner, events[i].Id, events[i].Asset, Key, at));
                 }
             }
         }
     }
+
+    static bool Crosses(float at, float from, float to, bool forward, bool inclusive) => forward
+        ? at <= to && (at > from || (inclusive && at >= from))
+        : at >= to && (at < from || (inclusive && at <= from));
 
     // The travel and yaw over a step, in the space the character had when the step began.
     internal (Vector3 Position, float Yaw) RootMotion(AnimationStep step)

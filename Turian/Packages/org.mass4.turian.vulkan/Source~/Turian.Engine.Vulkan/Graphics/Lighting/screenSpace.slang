@@ -25,6 +25,18 @@ float3 worldPosition(float2 uv, float depth) {
     return h.xyz / h.w;
 }
 
+/// Whether the motion map holds an object's own motion; elsewhere only the camera moved.
+bool hasMotion(float2 motion) {
+    return motion.x < 1000.0;
+}
+
+/// Where the previous frame shows a pixel's surface, as a uv; z <= 0 when that is behind its camera.
+float3 previousPlace(float2 uv, float depth, float2 motion) {
+    if (hasMotion(motion)) return float3(uv + motion, 1.0);
+    float4 previous = mul(frame.previousViewProjection, float4(worldPosition(uv, depth), 1.0));
+    return float3(previous.xy / previous.w * 0.5 + 0.5, previous.w);
+}
+
 /// Unit vector from a surface point towards the camera.
 float3 towardsCamera(float3 position, float2 uv) {
     return frame.cameraPosition.w > 0.5

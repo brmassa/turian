@@ -49,22 +49,31 @@ sealed class PropertyTrackDrawer(Func<string, string> translate) : IPropertyDraw
     internal (string[] Labels, object?[] Values) Choices(FormField field)
     {
         var track = (PropertyTrack)field.Target;
-        if (field.Name == nameof(PropertyTrack.Bone))
+        return field.Name switch
         {
-            var bones = Enum.GetValues<HumanoidBone>();
-            return ([translate("None"), .. bones.Select(static bone => bone.ToString())],
-                [null, .. bones.Cast<object>()]);
-        }
+            nameof(PropertyTrack.Bone) => BoneChoices(),
+            nameof(PropertyTrack.Member) => MemberChoices(track),
+            _ => ComponentChoices(),
+        };
+    }
 
-        if (field.Name == nameof(PropertyTrack.Member))
-        {
-            var members = TypeRegistry.TryGetType(track.ComponentType, out var type) && type is not null
-                ? PropertyMembers.Of(type)
-                : [];
-            return ([.. members.Select(static member => $"{member.Name} ({member.ValueType.Name})")],
-                [.. members.Select(static member => (object)member.Name)]);
-        }
+    (string[] Labels, object?[] Values) BoneChoices()
+    {
+        var bones = Enum.GetValues<HumanoidBone>();
+        return ([translate("None"), .. bones.Select(static bone => bone.ToString())], [null, .. bones.Cast<object>()]);
+    }
 
+    static (string[] Labels, object?[] Values) MemberChoices(PropertyTrack track)
+    {
+        var members = TypeRegistry.TryGetType(track.ComponentType, out var type) && type is not null
+            ? PropertyMembers.Of(type)
+            : [];
+        return ([.. members.Select(static member => $"{member.Name} ({member.ValueType.Name})")],
+            [.. members.Select(static member => (object)member.Name)]);
+    }
+
+    (string[] Labels, object?[] Values) ComponentChoices()
+    {
         var offered = Components();
         return ([.. offered.Select(static item => item.Label)], [.. offered.Select(static item => (object)item.Id)]);
     }

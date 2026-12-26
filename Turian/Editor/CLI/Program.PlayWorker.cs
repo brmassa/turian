@@ -5,13 +5,17 @@ using System.Threading;
 using System.Threading.Channels;
 using Silk.NET.Input;
 
-using Turian.Editor.Core.Play;
-
 namespace Turian.Editor.CLI;
 
 public static partial class Program
 {
     static readonly JsonSerializerOptions WorkerJson = new(JsonSerializerDefaults.Web);
+
+    static readonly HashSet<string> ControlKinds =
+    [
+        "start", "pause", "resume", "step", "stop", "release-all", "input", "text", "sync", "resize", "safe-area",
+        "present", "warm", "pose",
+    ];
 
     // The child's pacing target; a loop iteration sleeps only for the time left in this budget.
     static readonly TimeSpan FrameBudget = TimeSpan.FromSeconds(1.0 / 60);
@@ -28,228 +32,87 @@ public static partial class Program
             projectArg, pipeOption, sceneOption, sessionOption, generationOption, revisionOption,
         };
 
-        command.SetAction(async (result, cancellationToken) =>
-        {
-            // Studio locked the project's packages already; the worker never queries a registry.
-            ProjectPackages.Offline = true;
-            if (result.GetValue(sessionOption) == Guid.Empty || result.GetValue(generationOption) < 0 ||
-                result.GetValue(revisionOption) < 0)
-            {
-                throw new ArgumentException("Invalid Play worker session.");
-            }
-
-            var settings = CreateSettings(result.GetValue(projectArg)!);
-            var profile = BuildProfiles.Active(settings)?.Profile;
-            ProjectSettingsLoader.LoadFromSources(settings, profile);
-            using var preparation = await PrepareProjectAsync(settings, reimport: true, loadUserCode: true,
-                requireUserCode: true, forceImport: false)
-                .ConfigureAwait(false);
-            using var project = HeadlessProject.Open(settings, Log.Logger, withGraphics: true,
-                preparation?.ActiveUserAssembly, profile);
-            using var pipe = new NamedPipeClientStream(".", result.GetValue(pipeOption)!, PipeDirection.InOut,
-                PipeOptions.Asynchronous);
-            pipe.ConnectAsync(10_000, cancellationToken).GetAwaiter().GetResult();
-
-            // The prepared worker idles here until Studio sends "start", so Play pays only the scene load and first frame.
-            var session = result.GetValue(sessionOption);
-            var generation = result.GetValue(generationOption);
-            var revision = result.GetValue(revisionOption);
-            WriteWorkerControl(pipe, new WorkerControl(PlayWorkerProtocol.Version, "hello", session, generation, revision, 0,
-                Environment.ProcessId)).GetAwaiter().GetResult();
-            var controls = Channel.CreateBounded<WorkerControl>(new BoundedChannelOptions(64)
-            {
-                FullMode = BoundedChannelFullMode.Wait,
-                SingleReader = true,
-                SingleWriter = true,
-            });
-            using var controlStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var readTask = ReadWorkerControls(pipe, controls.Writer, session, generation, revision, controlStop.Token);
-            var startControl = await WaitForWorkerStartAsync(controls.Reader, id => WarmWorkerScene(project, id),
-                cancellationToken).ConfigureAwait(false);
-            if (startControl is null)
-            {
-                controlStop.Cancel();
-                await readTask.ConfigureAwait(false);
-                return 0;
-            }
-            if (!PlayWorkerProtocol.TryReadDimensions(startControl.X, startControl.Y, out var width, out var height))
-            {
-                throw new ArgumentException("Invalid Play worker frame dimensions.");
-            }
-
-            var snapshotJson = File.ReadAllText(result.GetValue(sceneOption)!);
-            var root = Serializer.LoadData<Node>(snapshotJson, project.Services.GetRequiredService<IAssetLoader>())
-                ?? throw new InvalidDataException("The Play worker scene snapshot could not be loaded.");
-            var sceneAsset = await LoadWorkerSceneAssetAsync(project, startControl.ObjectId).ConfigureAwait(false);
-            using var editorServices = HeadlessPlay.BuildEditorServices(project, preparation);
-            var play = new PlayModeService(new HeadlessPlayHost(root, sceneAsset), project.Database, editorServices,
-                Log.Logger);
-            if (!play.Start())
-            {
-                throw new InvalidOperationException("Play mode refused to start.");
-            }
-
-            var capture = CreateWorkerCapture(project, play, width, height);
-            var safeArea = play.Services?.GetService<SafeAreaService>();
-            safeArea?.SetScreen(new Int2((int)width, (int)height));
-            var frames = Channel.CreateBounded<WorkerFrame>(new BoundedChannelOptions(1)
-            {
-                FullMode = BoundedChannelFullMode.DropOldest,
-                SingleReader = true,
-                SingleWriter = true,
-            });
-            using var outputLock = new SemaphoreSlim(1, 1);
-            var outputSequence = new long[1];
-            var writeTask = WriteWorkerFrames(pipe, frames.Reader, session, generation, revision, outputLock,
-                outputSequence, cancellationToken);
-            var clipboardSnapshot = string.Empty;
-            play.Input.ReadClipboard = () => clipboardSnapshot;
-            play.Input.WriteClipboard = text => WriteWorkerClipboard(pipe, text, session, generation, revision,
-                outputSequence, outputLock, cancellationToken);
-            long frameSequence = 0;
-            long appliedInputSequence = 0;
-            var renderOnce = false;
-            var sceneWarned = false;
-            var poses = new PoseStream();
-            uint presentWidth = 0;
-            uint presentHeight = 0;
-            var stop = false;
-            try
-            {
-                while (!stop && play.IsActive && !cancellationToken.IsCancellationRequested)
-                {
-                    var frameStart = Stopwatch.GetTimestamp();
-                    if (writeTask.IsFaulted)
-                    {
-                        throw new IOException("Play worker frame pipe failed.", writeTask.Exception);
-                    }
-                    // The ticker clears input edges itself while playing, so only a paused session needs a manual clear.
-                    if (play.State != PlayState.Playing)
-                    {
-                        clipboardSnapshot = string.Empty;
-                        play.Input.NewFrame();
-                    }
-                    var stepped = false;
-                    while (controls.Reader.TryRead(out var control))
-                    {
-                        switch (control.Kind)
-                        {
-                            case "pause": clipboardSnapshot = string.Empty; play.Input.Clear(); play.Pause(); break;
-                            case "resize":
-                                if (PlayWorkerProtocol.TryReadDimensions(control.X, control.Y, out var resizedWidth,
-                                        out var resizedHeight) && (resizedWidth != width || resizedHeight != height))
-                                {
-                                    capture.Dispose();
-                                    width = resizedWidth;
-                                    height = resizedHeight;
-                                    capture = CreateWorkerCapture(project, play, width, height);
-                                    capture.SetOutputSize(presentWidth, presentHeight);
-                                    renderOnce = true;
-                                    safeArea?.SetScreen(new Int2((int)width, (int)height));
-                                }
-                                break;
-                            case "present":
-                                if (PlayWorkerProtocol.TryReadDimensions(control.X, control.Y, out var newPresentWidth,
-                                        out var newPresentHeight))
-                                {
-                                    (presentWidth, presentHeight) = (newPresentWidth, newPresentHeight);
-                                    capture.SetOutputSize(presentWidth, presentHeight);
-                                    renderOnce = true;
-                                }
-                                break;
-                            case "safe-area":
-                                if (PlayWorkerProtocol.TryReadSafeArea(control.JsonValue, out var insets))
-                                {
-                                    safeArea?.SetInsets(insets);
-                                }
-                                break;
-                            case "resume": play.Resume(); break;
-                            case "step":
-                                if (play.State == PlayState.Paused)
-                                {
-                                    play.StepFrame();
-                                    stepped = true;
-                                }
-                                break;
-                            case "stop":
-                            case "release-all":
-                                clipboardSnapshot = string.Empty;
-                                play.Input.Clear();
-                                stop = control.Kind == "stop";
-                                break;
-                            case "input":
-                                if (control.Key == nameof(Key.V) && control.Down == true)
-                                {
-                                    clipboardSnapshot = control.JsonValue ?? string.Empty;
-                                }
-                                ApplyWorkerInput(play.Input, control);
-                                appliedInputSequence = control.Sequence;
-                                break;
-                            case "text":
-                                if (!string.IsNullOrEmpty(control.JsonValue))
-                                {
-                                    play.Input.TypeText(control.JsonValue);
-                                    appliedInputSequence = control.Sequence;
-                                }
-                                break;
-                            case "sync":
-                                if (control.Patch is { } patch)
-                                {
-                                    ApplyRuntimePatch(play, patch);
-                                    renderOnce = true;
-                                }
-                                WriteWorkerRuntime(pipe, CaptureRuntime(play, control.Selected, ref sceneWarned),
-                                    session, generation, revision, outputSequence, outputLock, cancellationToken);
-                                break;
-                            case "pose":
-                                WriteWorkerPoses(pipe, poses.Capture(play.PlayRoot!), session, generation, revision,
-                                    outputSequence, outputLock, cancellationToken);
-                                break;
-                        }
-                    }
-
-                    if (AdvanceWorkerFrame(play, stepped || renderOnce, (root, delta) =>
-                    {
-                        capture.Render(root, delta, play.ActiveCamera);
-                        var image = capture.ReadPixels();
-                        frames.Writer.TryWrite(new WorkerFrame(++frameSequence, Stopwatch.GetTimestamp(), image,
-                            appliedInputSequence));
-                    }))
-                    {
-                        renderOnce = false;
-                    }
-                    clipboardSnapshot = string.Empty;
-
-                    if (controls.Reader.Completion.IsCompleted)
-                    {
-                        stop = true;
-                    }
-                    var remaining = FrameBudget - Stopwatch.GetElapsedTime(frameStart);
-                    if (remaining > TimeSpan.Zero)
-                    {
-                        Thread.Sleep(remaining);
-                    }
-                }
-            }
-            finally
-            {
-                play.Input.Clear();
-                play.Stop();
-                controlStop.Cancel();
-                controls.Writer.TryComplete();
-                frames.Writer.TryComplete();
-                capture.Dispose();
-            }
-
-            if (controls.Reader.Completion.Exception is { } controlError)
-            {
-                throw new IOException("Play worker control pipe failed.", controlError);
-            }
-            readTask.GetAwaiter().GetResult();
-            writeTask.GetAwaiter().GetResult();
-            return 0;
-        });
+        command.SetAction((result, cancellationToken) => RunPlayWorker(new WorkerArguments(
+            result.GetValue(projectArg)!, result.GetValue(pipeOption)!, result.GetValue(sceneOption)!,
+            result.GetValue(sessionOption), result.GetValue(generationOption), result.GetValue(revisionOption)),
+            cancellationToken));
         return command;
+    }
+
+    static async Task<int> RunPlayWorker(WorkerArguments arguments, CancellationToken cancellationToken)
+    {
+        // Studio locked the project's packages already; the worker never queries a registry.
+        ProjectPackages.Offline = true;
+        var (_, pipeName, _, session, generation, revision) = arguments;
+        if (session == Guid.Empty || generation < 0 || revision < 0)
+        {
+            throw new ArgumentException("Invalid Play worker session.");
+        }
+
+        var settings = CreateSettings(arguments.Project);
+        var profile = BuildProfiles.Active(settings)?.Profile;
+        ProjectSettingsLoader.LoadFromSources(settings, profile);
+        using var preparation = await PrepareProjectAsync(settings, reimport: true, loadUserCode: true,
+            requireUserCode: true, forceImport: false)
+            .ConfigureAwait(false);
+        using var project = HeadlessProject.Open(settings, Log.Logger, withGraphics: true,
+            preparation?.ActiveUserAssembly, profile);
+        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        pipe.ConnectAsync(10_000, cancellationToken).GetAwaiter().GetResult();
+
+        // The prepared worker idles here until Studio sends "start", so Play pays only the scene load and first frame.
+        WriteWorkerControl(pipe, new WorkerControl(PlayWorkerProtocol.Version, "hello", session, generation, revision, 0,
+            Environment.ProcessId)).GetAwaiter().GetResult();
+        var controls = Channel.CreateBounded<WorkerControl>(new BoundedChannelOptions(64)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = true,
+        });
+        using var controlStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var readTask = ReadWorkerControls(pipe, controls.Writer, session, generation, revision, controlStop.Token);
+        var startControl = await WaitForWorkerStartAsync(controls.Reader, id => WarmWorkerScene(project, id),
+            cancellationToken).ConfigureAwait(false);
+        if (startControl is null)
+        {
+            controlStop.Cancel();
+            await readTask.ConfigureAwait(false);
+            return 0;
+        }
+
+        var connection = new WorkerConnection(pipe, controls, controlStop, readTask);
+        await PlayWorkerScene(arguments, project, preparation, connection, startControl, cancellationToken)
+            .ConfigureAwait(false);
+        return 0;
+    }
+
+    // Loads Studio's snapshot, enters Play and runs frames until Studio or the game ends it.
+    static async Task PlayWorkerScene(WorkerArguments arguments, HeadlessProject project,
+        BuildManager? preparation, WorkerConnection connection, WorkerControl start,
+        CancellationToken cancellationToken)
+    {
+        if (!PlayWorkerProtocol.TryReadDimensions(start.X, start.Y, out var width, out var height))
+        {
+            throw new ArgumentException("Invalid Play worker frame dimensions.");
+        }
+
+        var snapshotJson = File.ReadAllText(arguments.Scene);
+        var root = Serializer.LoadData<Node>(snapshotJson, project.Services.GetRequiredService<IAssetLoader>())
+            ?? throw new InvalidDataException("The Play worker scene snapshot could not be loaded.");
+        var sceneAsset = await LoadWorkerSceneAssetAsync(project, start.ObjectId).ConfigureAwait(false);
+        using var editorServices = HeadlessPlay.BuildEditorServices(project, preparation);
+        var play = new PlayModeService(new HeadlessPlayHost(root, sceneAsset), project.Database, editorServices,
+            Log.Logger);
+        if (!play.Start())
+        {
+            throw new InvalidOperationException("Play mode refused to start.");
+        }
+
+        using var outputLock = new SemaphoreSlim(1, 1);
+        var output = new WorkerOutput(connection.Pipe, arguments.Session, arguments.Generation, arguments.Revision,
+            outputLock, new long[1], cancellationToken);
+        var loop = new WorkerLoop(project, play, output, width, height);
+        loop.Run(connection, cancellationToken);
     }
 
     static ISceneCapture CreateWorkerCapture(HeadlessProject project, PlayModeService play, uint width, uint height) =>
@@ -356,11 +219,8 @@ public static partial class Program
                 var bytes = await PlayWorkerProtocol.ReadControlAsync(pipe, cancellationToken).ConfigureAwait(false);
                 var message = JsonSerializer.Deserialize<WorkerControl>(bytes, WorkerJson)
                     ?? throw new InvalidDataException("Empty Play worker control message.");
-                if (message.Version != PlayWorkerProtocol.Version || message.SessionId != session ||
-                    message.Generation != generation || message.ProjectRevision != revision ||
-                    message.Sequence <= previousSequence || message.Kind is not ("start" or "pause" or "resume" or "step"
-                        or "stop" or "release-all" or "input" or "text" or "sync" or "resize"
-                        or "safe-area" or "present" or "warm" or "pose"))
+                if (!IsCurrentControl(message, session, generation, revision, previousSequence)
+                    || !IsControlKind(message.Kind))
                 {
                     throw new InvalidDataException("Invalid Play worker control message.");
                 }
@@ -378,6 +238,14 @@ public static partial class Program
             controls.TryComplete(error);
         }
     }
+
+    static bool IsCurrentControl(WorkerControl message, Guid session, long generation, long revision,
+        long previousSequence) =>
+        message.Version == PlayWorkerProtocol.Version && message.SessionId == session
+        && message.Generation == generation && message.ProjectRevision == revision
+        && message.Sequence > previousSequence;
+
+    static bool IsControlKind(string kind) => ControlKinds.Contains(kind);
 
     static async Task WriteWorkerFrames(Stream pipe, ChannelReader<WorkerFrame> frames, Guid session,
         long generation, long revision, SemaphoreSlim outputLock, long[] outputSequence,
@@ -477,6 +345,15 @@ public static partial class Program
 
     static Task WriteWorkerControl(Stream pipe, WorkerControl message) =>
         PlayWorkerProtocol.WriteControlAsync(pipe, JsonSerializer.SerializeToUtf8Bytes(message, WorkerJson));
+
+    sealed record WorkerArguments(FileSystemInfo Project, string Pipe, string Scene, Guid Session, long Generation,
+        long Revision);
+
+    sealed record WorkerConnection(Stream Pipe, Channel<WorkerControl> Controls, CancellationTokenSource Stop,
+        Task Reading);
+
+    sealed record WorkerOutput(Stream Pipe, Guid Session, long Generation, long Revision, SemaphoreSlim Lock,
+        long[] Sequence, CancellationToken Cancellation);
 
     sealed record WorkerFrame(long Sequence, long CompletedTimestamp, RasterImage Image, long AppliedInputSequence);
     sealed record WorkerControl(int Version, string Kind, Guid SessionId, long Generation,

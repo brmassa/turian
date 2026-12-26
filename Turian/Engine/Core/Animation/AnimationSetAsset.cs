@@ -132,33 +132,47 @@ public sealed class AnimationSetAsset : DataAsset
         var keys = new HashSet<Guid>();
         for (var i = 0; i < Entries.Count; i++)
         {
-            var entry = Entries[i];
-            if (entry.Key is not { IsEmpty: false } key)
-            {
-                errors.Add($"Entry {i} has no key.");
-            }
-            else if (!keys.Add(key.AssetId))
-            {
-                errors.Add($"Entry {i} repeats key {key.AssetId}.");
-            }
-
-            if (!entry.HasClip && !entry.HasProperties)
-            {
-                errors.Add($"Entry {i} has no clip.");
-            }
+            CheckEntry(i, keys, errors);
         }
 
+        if (HasBaseCycle())
+        {
+            errors.Add("The base sets form a cycle.");
+        }
+
+        return errors;
+    }
+
+    void CheckEntry(int i, HashSet<Guid> keys, List<string> errors)
+    {
+        var entry = Entries[i];
+        if (entry.Key is not { IsEmpty: false } key)
+        {
+            errors.Add($"Entry {i} has no key.");
+        }
+        else if (!keys.Add(key.AssetId))
+        {
+            errors.Add($"Entry {i} repeats key {key.AssetId}.");
+        }
+
+        if (!entry.HasClip && !entry.HasProperties)
+        {
+            errors.Add($"Entry {i} has no clip.");
+        }
+    }
+
+    bool HasBaseCycle()
+    {
         var seen = new HashSet<AnimationSetAsset>(ReferenceEqualityComparer.Instance);
         for (var set = this; set is not null; set = set.Base)
         {
             if (!seen.Add(set))
             {
-                errors.Add("The base sets form a cycle.");
-                break;
+                return true;
             }
         }
 
-        return errors;
+        return false;
     }
 
     internal override void ResetRuntime()

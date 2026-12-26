@@ -40,6 +40,11 @@ public sealed class PropertyAccessGenerator : IIncrementalGenerator
             return false;
         }
 
+        return IsComponent(type);
+    }
+
+    static bool IsComponent(INamedTypeSymbol type)
+    {
         for (var current = type; current is not null; current = current.BaseType)
         {
             if (current.ToDisplayString() == component) { return true; }
@@ -83,21 +88,30 @@ public sealed class PropertyAccessGenerator : IIncrementalGenerator
     }
 
     static bool IsAnimatable(IPropertySymbol property) =>
+        HasPublicAccessors(property) && !IsExcluded(property) && IsSupported(property.Type);
+
+    static bool HasPublicAccessors(IPropertySymbol property) =>
         property is
         {
             DeclaredAccessibility: Accessibility.Public,
             GetMethod.DeclaredAccessibility: Accessibility.Public,
             SetMethod: { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false },
-        }
-        && !property.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() is
-            "System.Text.Json.Serialization.JsonIgnoreAttribute" or "System.ObsoleteAttribute")
-        && IsSupported(property.Type);
+        };
+
+    static bool IsExcluded(IPropertySymbol property) =>
+        property.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() is
+            "System.Text.Json.Serialization.JsonIgnoreAttribute" or "System.ObsoleteAttribute");
 
     static bool IsSupported(ITypeSymbol type) =>
-        type.TypeKind == TypeKind.Enum
-            ? IsReachable(type)
-            : type.SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Int32
-                  or SpecialType.System_Boolean
-              || type.ToDisplayString() is "System.Numerics.Vector2" or "System.Numerics.Vector3"
-                  or "System.Numerics.Vector4" or "System.Numerics.Quaternion" or "Turian.Engine.Core.Color";
+        type.TypeKind == TypeKind.Enum ? IsReachable(type) : IsSupportedValue(type);
+
+    static bool IsSupportedValue(ITypeSymbol type) => IsSupportedPrimitive(type) || IsSupportedStruct(type);
+
+    static bool IsSupportedPrimitive(ITypeSymbol type) =>
+        type.SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Int32
+            or SpecialType.System_Boolean;
+
+    static bool IsSupportedStruct(ITypeSymbol type) =>
+        type.ToDisplayString() is "System.Numerics.Vector2" or "System.Numerics.Vector3"
+            or "System.Numerics.Vector4" or "System.Numerics.Quaternion" or "Turian.Engine.Core.Color";
 }

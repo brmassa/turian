@@ -88,18 +88,22 @@ public partial class AnimatorComponent
         while (raised.TryDequeue(out var e))
         {
             EventRaised?.Invoke(e);
-            var node = Node;
-            for (var i = 0; node is not null && i < node.Components.Count; i++)
-            {
-                if (node.Components[i] is IAnimationEventListener listener && node.Components[i].IsActive)
-                {
-                    listener.OnAnimationEvent(in e);
-                }
-            }
-
+            NotifyListeners(in e);
             if (IsDestroyed || Node is null or { IsDestroyed: true })
             {
                 raised.Clear();
+            }
+        }
+    }
+
+    void NotifyListeners(in AnimationEvent e)
+    {
+        var node = Node;
+        for (var i = 0; node is not null && i < node.Components.Count; i++)
+        {
+            if (node.Components[i] is IAnimationEventListener listener && node.Components[i].IsActive)
+            {
+                listener.OnAnimationEvent(in e);
             }
         }
     }

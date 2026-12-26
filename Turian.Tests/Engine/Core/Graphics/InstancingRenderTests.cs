@@ -243,5 +243,50 @@ public sealed class InstancingRenderTests(VulkanFixture fixture) : IClassFixture
         Assert.Equal(1, viewer.FrameStats.Instances);
     }
 
+    sealed class SeeingCuller : IOcclusionCuller, IOcclusionCullingFactory
+    {
+        internal int Candidates;
+        public Silk.NET.Vulkan.Buffer IndirectBuffer => default;
+        public RenderCullingStats CompletedStats => default;
+        public ulong AllocatedBytes => 0;
+        public IOcclusionCuller Create(Vulkan vulkan, Silk.NET.Vulkan.DescriptorSetLayout globalLayout) => this;
+
+        // Refusing the frame keeps the direct draws.
+        public bool Record(FrameInfo frame, ReadOnlySpan<OcclusionDraw> draws)
+        {
+            Candidates = draws.Length;
+            return false;
+        }
+
+        public void Dispose() { }
+    }
+
+    /// <summary>Occlusion culling is offered every draw, and the frame stays whole when it declines.</summary>
+    [Fact]
+    public void OcclusionCullerSeesTheDraws()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        Assert.SkipUnless(fixture.Vulkan.Device.SupportsDrawIndirectFirstInstance, "No indirect first instance.");
+        using var quad = NewQuad();
+        using var services = new ServiceCollection()
+            .AddSingleton(new AssetDatabase())
+            .AddSingleton<IRenderDevice>(new FixedDevice(quad))
+            .BuildServiceProvider();
+        var root = new Node();
+        var node = new Node { Position = new Vector3(0, 0, 4), Parent = root };
+        root.Children.Add(node);
+        node.AddComponent(new ModelComponent { Model = new AssetReference<ModelAsset>(Guid.NewGuid()) });
+        AddLight(root);
+        root.Awake(null, services);
+        using var culler = new SeeingCuller();
+        using var viewer = new SceneViewerService(fixture.Vulkan, new AssetDatabase(), size, size);
+        var direct = Render(viewer, root);
+        viewer.OcclusionCullingFactory = culler;
+        viewer.UseOcclusionCulling = true;
+
+        Assert.Equal(direct, Render(viewer, root));
+        Assert.Equal(1, culler.Candidates);
+    }
+
     static string Bgr(byte[] pixels) => $"{pixels[center]},{pixels[center + 1]},{pixels[center + 2]}";
 }

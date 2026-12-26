@@ -32,6 +32,29 @@ public class GltfModelReaderSkinTests
     public void RejectsUnnormalizedIntegerWeights() =>
         Assert.Throws<InvalidDataException>(static () => Read(5121, 5121, new float[12], normalized: false));
 
+    /// <summary>Joint indices that are not small unsigned integers are rejected.</summary>
+    [Fact]
+    public void RejectsFloatJoints() =>
+        Assert.Throws<InvalidDataException>(static () => Read(5126, 5126, new float[12]));
+
+    /// <summary>A target that cannot be read drops the mesh's targets, not the model.</summary>
+    [Fact]
+    public void UnreadableTargetsAreDropped()
+    {
+        var data = Convert.ToBase64String(new byte[36]);
+        var model = GltfModelReader.Read(Encoding.UTF8.GetBytes($$$"""
+            {"asset":{"version":"2.0"},
+             "buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,{{{data}}}"}],
+             "bufferViews":[{"buffer":0,"byteLength":36}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+                {"bufferView":0,"componentType":5126,"count":2,"type":"VEC3"}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":0},"targets":[{"POSITION":1}]}]}]}
+            """));
+
+        Assert.Equal(3, model.Vertices.Length);
+        Assert.Empty(model.MorphDeltas);
+    }
+
     static ModelBuilder Read(int jointType, int weightType, float[] weights, bool skinned = true,
         bool normalized = true)
     {

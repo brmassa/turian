@@ -70,7 +70,7 @@ public sealed class PoseStream
         }
 
         var length = BinaryPrimitives.ReadInt32LittleEndian(message);
-        if (length < 0 || length > message.Length - sizeof(int) || length % RecordLength != 0)
+        if (!IsTransformRun(length, message.Length - sizeof(int)))
         {
             return false;
         }
@@ -79,6 +79,9 @@ public sealed class PoseStream
         morphs = message[(sizeof(int) + length)..];
         return true;
     }
+
+    static bool IsTransformRun(int length, int available) =>
+        length >= 0 && length <= available && length % RecordLength == 0;
 
     /// <summary>Takes the next morph record off <paramref name="morphs"/>; false when none or a broken one is left.</summary>
     /// <param name="morphs">The morph records not read yet.</param>
@@ -157,46 +160,52 @@ public sealed class PoseStream
     public static JsonObject? WithoutStreamed(JsonObject? patch, IReadOnlyDictionary<Guid, Transform> streamed,
         IReadOnlyDictionary<Guid, float[]>? weights = null)
     {
-        const string name = "+" + nameof(Node.Transform);
-        const string morphs = nameof(SkinnedModelComponent.MorphWeights);
         foreach (var (key, node) in patch?.ToList() ?? [])
         {
-            if (node![morphs] is { } edited && weights?.GetValueOrDefault(Guid.Parse(key)) is { } held
-                && JsonNode.DeepEquals(edited, JsonSerializer.SerializeToNode(held, Serializer.JsonOptions)))
-            {
-                node.AsObject().Remove(morphs);
-                if (node.AsObject().Count == 0)
-                {
-                    patch!.Remove(key);
-                }
-            }
-
-            if (node![name] is not JsonObject parts || !streamed.TryGetValue(Guid.Parse(key), out var pose))
-            {
-                continue;
-            }
-
-            var game = JsonSerializer.SerializeToNode(pose, Serializer.JsonOptions)!.AsObject();
-            foreach (var part in parts.Select(static part => part.Key).ToList())
-            {
-                if (JsonNode.DeepEquals(parts[part], game[part]))
-                {
-                    parts.Remove(part);
-                }
-            }
-
-            if (parts.Count == 0)
-            {
-                node.AsObject().Remove(name);
-            }
-
-            if (node.AsObject().Count == 0)
+            var id = Guid.Parse(key);
+            var edited = node!.AsObject();
+            RemoveStreamedWeights(edited, id, weights);
+            RemoveStreamedParts(edited, id, streamed);
+            if (edited.Count == 0)
             {
                 patch!.Remove(key);
             }
         }
 
         return patch is { Count: > 0 } ? patch : null;
+    }
+
+    static void RemoveStreamedWeights(JsonObject node, Guid id, IReadOnlyDictionary<Guid, float[]>? weights)
+    {
+        const string morphs = nameof(SkinnedModelComponent.MorphWeights);
+        if (node[morphs] is { } edited && weights?.GetValueOrDefault(id) is { } held
+            && JsonNode.DeepEquals(edited, JsonSerializer.SerializeToNode(held, Serializer.JsonOptions)))
+        {
+            node.Remove(morphs);
+        }
+    }
+
+    static void RemoveStreamedParts(JsonObject node, Guid id, IReadOnlyDictionary<Guid, Transform> streamed)
+    {
+        const string name = "+" + nameof(Node.Transform);
+        if (node[name] is not JsonObject parts || !streamed.TryGetValue(id, out var pose))
+        {
+            return;
+        }
+
+        var game = JsonSerializer.SerializeToNode(pose, Serializer.JsonOptions)!.AsObject();
+        foreach (var part in parts.Select(static part => part.Key).ToList())
+        {
+            if (JsonNode.DeepEquals(parts[part], game[part]))
+            {
+                parts.Remove(part);
+            }
+        }
+
+        if (parts.Count == 0)
+        {
+            node.Remove(name);
+        }
     }
 
     void Visit(Node node)

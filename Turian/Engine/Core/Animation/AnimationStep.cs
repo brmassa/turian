@@ -26,15 +26,15 @@ public readonly record struct AnimationStep(float From, float Delta, bool Includ
             return 1;
         }
 
+        return SplitLoops(duration, passes);
+    }
+
+    int SplitLoops(float duration, Span<(float From, float To)> passes)
+    {
         var forward = Delta >= 0;
         var time = Math.Clamp(From, 0, duration);
-        var remaining = MathF.Abs(Delta);
         var room = forward ? duration - time : time;
-        if (remaining > room + ((MaxPasses - 1) * duration))
-        {
-            remaining = room + ((remaining - room) % duration) + ((MaxPasses - 2) * duration);
-        }
-
+        var remaining = Capped(MathF.Abs(Delta), room, duration);
         var count = 0;
         while (remaining > room && count < passes.Length - 1)
         {
@@ -47,4 +47,10 @@ public readonly record struct AnimationStep(float From, float Delta, bool Includ
         passes[count++] = (time, Math.Clamp(forward ? time + remaining : time - remaining, 0, duration));
         return count;
     }
+
+    // Drops whole loops past the pass limit, keeping where playback lands.
+    static float Capped(float travel, float room, float duration) =>
+        travel > room + ((MaxPasses - 1) * duration)
+            ? room + ((travel - room) % duration) + ((MaxPasses - 2) * duration)
+            : travel;
 }

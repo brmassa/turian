@@ -131,6 +131,13 @@ public sealed class MorphAnimationTests : IDisposable
         mix.BeginBlend();
         mix.EndBlend(AnimationTestRigs.Skeleton(["n"], [-1]));
         Assert.Equal(0.5f, mix.MorphWeights[0], 1e-5f);
+
+        mix.CopyFrom(b);
+        mix.Blend(a, 0.5f);
+        Assert.Equal(0.5f, mix.MorphWeights[0], 1e-5f);
+        Assert.True(mix.MorphDriven[0]);
+        mix.Blend(a, 1, [0f]);
+        Assert.Equal(0.5f, mix.MorphWeights[0], 1e-5f);
     }
 
     /// <summary>A mistyped target fails and lists the real names.</summary>

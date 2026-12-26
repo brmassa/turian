@@ -16,6 +16,14 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
     /// <summary>Every batch of the latest <see cref="Prepare"/>, which views other than the camera's cull themselves.</summary>
     public List<InstanceBatch> Gathered { get; } = [];
 
+    /// <summary>Whether the latest <see cref="Upload"/> moved a visible batch.</summary>
+    public bool HasMotion { get; private set; }
+
+    /// <summary>Whether the latest <see cref="Upload"/> moved this batch, and <see cref="InstanceBatch.Previous"/> holds
+    /// its instances before that.</summary>
+    /// <param name="batch">A batch of this frame.</param>
+    public bool Moved(InstanceBatch batch) => batch.PreviousFrame == retired.Frame;
+
     /// <summary>Selects the batches to draw this frame and releases those no longer in the scene.</summary>
     /// <param name="components">The active instanced components gathered this frame.</param>
     /// <param name="frustum">The camera frustum planes, or empty to skip culling.</param>
@@ -38,6 +46,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
             }
 
             batch.Model = model;
+            batch.Continues = batch.LastSeen == retired.Frame - 1;
             batch.LastSeen = retired.Frame;
             Gathered.Add(batch);
             var submeshes = model.SubMeshes.Count * component.Count;
@@ -60,18 +69,11 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
     /// </summary>
     /// <param name="commandBuffer">The frame's command buffer.</param>
     /// <param name="frameIndex">The frame slot, selecting the staging buffer.</param>
-    public void Upload(CommandBuffer commandBuffer, int frameIndex)
+    /// <param name="keepsPrevious">Whether visible batches that change keep the instances of the previous frame.</param>
+    public void Upload(CommandBuffer commandBuffer, int frameIndex, bool keepsPrevious)
     {
-        var total = 0;
-        var pending = false;
-        foreach (var batch in Gathered)
-        {
-            var count = PlanUpload(batch);
-            total += count;
-            pending |= batch.Pending;
-        }
-
-        if (!pending)
+        HasMotion = false;
+        if (!PlanUploads(out var total))
         {
             return;
         }
@@ -83,8 +85,14 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
         }
 
         var instances = total > 0 ? staging[slot]!.AsSpan<InstanceData>() : [];
-        Barrier(commandBuffer, PipelineStageFlags.VertexShaderBit, PipelineStageFlags.TransferBit, 0,
-            AccessFlags.TransferWriteBit);
+        Barrier(commandBuffer, PipelineStageFlags.VertexShaderBit | PipelineStageFlags.TransferBit,
+            PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit,
+            AccessFlags.TransferReadBit | AccessFlags.TransferWriteBit);
+        if (keepsPrevious)
+        {
+            KeepPrevious(commandBuffer);
+        }
+
         var offset = 0;
         foreach (var batch in Gathered)
         {
@@ -106,6 +114,50 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
 
         Barrier(commandBuffer, PipelineStageFlags.TransferBit, PipelineStageFlags.VertexShaderBit,
             AccessFlags.TransferWriteBit, AccessFlags.ShaderReadBit);
+    }
+
+    // Whether any batch changed, and how many instances to send; a batch may shrink without sending one.
+    bool PlanUploads(out int total)
+    {
+        total = 0;
+        var pending = false;
+        foreach (var batch in Gathered)
+        {
+            total += PlanUpload(batch);
+            pending |= batch.Pending;
+        }
+
+        return pending;
+    }
+
+    // Only the same instances can be told apart from new ones: a batch that grew, shrank or just appeared has no past.
+    void KeepPrevious(CommandBuffer commandBuffer)
+    {
+        foreach (var batch in Visible)
+        {
+            if (!batch.Pending || !batch.Continues || batch.Count != batch.Component.Count)
+            {
+                continue;
+            }
+
+            if (batch.Previous is null || batch.Previous.Capacity < batch.Count)
+            {
+                retired.Retire(batch.Previous);
+                batch.Previous = new InstanceBuffer(vulkan, layout, batch.Buffer!.Capacity, hostVisible: false);
+            }
+
+            BufferCopy region = new(0, 0, (ulong)batch.Count * InstanceData.Size);
+            vulkan.Vk.CmdCopyBuffer(commandBuffer, batch.Buffer!.Buffer.VkBuffer, batch.Previous.Buffer.VkBuffer, 1,
+                in region);
+            batch.PreviousFrame = retired.Frame;
+            HasMotion = true;
+        }
+
+        if (HasMotion)
+        {
+            Barrier(commandBuffer, PipelineStageFlags.TransferBit, PipelineStageFlags.TransferBit, 0,
+                AccessFlags.TransferWriteBit);
+        }
     }
 
     int PlanUpload(InstanceBatch batch)
@@ -232,6 +284,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
         foreach (var component in unseen)
         {
             retired.Retire(batches[component].Buffer);
+            retired.Retire(batches[component].Previous);
             batches.Remove(component);
         }
     }
@@ -242,6 +295,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
         foreach (var batch in batches.Values)
         {
             batch.Buffer?.Dispose();
+            batch.Previous?.Dispose();
         }
 
         batches.Clear();
@@ -268,6 +322,15 @@ sealed class InstanceBatch(InstancedModelComponent component)
 
     /// <summary>The device-local instance buffer, or null before the first upload.</summary>
     public InstanceBuffer? Buffer { get; set; }
+
+    /// <summary>The instances before the latest upload, once one was kept.</summary>
+    public InstanceBuffer? Previous { get; set; }
+
+    /// <summary>The frame <see cref="Previous"/> was kept in, or -1 for none.</summary>
+    public long PreviousFrame { get; set; } = -1;
+
+    /// <summary>Whether the component was gathered in the previous frame too.</summary>
+    public bool Continues { get; set; }
 
     /// <summary>The component version last uploaded, or -1 for none.</summary>
     public int SyncedVersion { get; set; } = -1;

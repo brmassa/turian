@@ -102,6 +102,7 @@ public partial class StandardRenderSystem : IDisposable
         retired.NextFrame();
         casters.Clear();
         casterFrame = null;
+        hasMovers = false;
         skinning?.BeginFrame();
         BuildDraws(cameraView);
         skinning?.ReleaseUnseen();
@@ -114,9 +115,13 @@ public partial class StandardRenderSystem : IDisposable
     /// <summary>Records the instance uploads and the optional occlusion pass, outside any render pass.</summary>
     internal void UploadBatches(FrameInfo frameInfo)
     {
-        batches.Upload(frameInfo.CommandBuffer, frameInfo.FrameIndex);
-        skinning?.Record(frameInfo.CommandBuffer, frameInfo.FrameIndex);
+        batches.Upload(frameInfo.CommandBuffer, frameInfo.FrameIndex, TracksMotion);
+        skinning?.Record(frameInfo.CommandBuffer, frameInfo.FrameIndex, TracksMotion);
+        CullOccluded(frameInfo);
+    }
 
+    void CullOccluded(FrameInfo frameInfo)
+    {
         // Indirect commands start at their own instance; without that feature the CPU-culled draws stay direct.
         if (!UseOcclusionCulling || !vulkan.Device.SupportsDrawIndirectFirstInstance
                                  || renderList.Draws.Count == 0)
@@ -198,59 +203,94 @@ public partial class StandardRenderSystem : IDisposable
     void AddDraws(List<DrawItem> target, ModelComponent component, VulkanModel model, Transform global,
         WorldBoundsCache cached, Matrix4x4 view, bool cull, ref DrawOrder order)
     {
-        var start = 0;
-        var last = model.SubMeshes.Count;
-        if (component.TryGetSubMeshRange(out var rangeStart, out var rangeCount))
-        {
-            start = rangeStart;
-            last = Math.Min(rangeStart + rangeCount, model.SubMeshes.Count);
-        }
-
-        cached.Update(model, global, start, Math.Max(0, last - start));
-        var modelAssetId = component.ModelAssetId;
+        var (start, last) = SubMeshRange(component, model);
+        cached.Update(model, global, start, Math.Max(0, last - start), retired.Frame);
         // Every view of a frame draws the pose the camera's pass, which runs first, has bound.
         var camera = ReferenceEquals(target, renderList.Draws);
-        var skinned = camera
-            ? Skin(component, model, cached.ModelMatrix, start, last)
-            : skinning?.Current(component);
+        var skinned = SkinnedView(component, model, cached, start, last, camera);
         model = skinned?.Model ?? model;
+        UseModel(ref order, model);
+        var submitted = target.Count;
+        for (var i = start; i < last; i++)
+        {
+            var bounds = DrawBounds(skinned, cached, i - start);
+            if (cull && IsOutOfView(bounds))
+            {
+                continue;
+            }
+
+            AddDraw(target, component, model, i, i - start, cached, bounds, view, camera, ref order);
+        }
+
+        if (camera && target.Count > submitted)
+        {
+            ShowDrawn(skinned, cached);
+        }
+    }
+
+    void ShowDrawn(SkinnedInstance? skinned, WorldBoundsCache cached)
+    {
+        hasMovers |= cached.Moved || skinned is not null;
+        if (skinned is not null)
+        {
+            skinning!.Show(skinned);
+        }
+    }
+
+    // Only the camera's list takes blended submeshes: the other views cast shadows.
+    void AddDraw(List<DrawItem> target, ModelComponent component, VulkanModel model, int subMesh, int slot,
+        WorldBoundsCache cached, Bounds bounds, Matrix4x4 view, bool camera, ref DrawOrder order)
+    {
+        var material = ResolveDrawMaterial(ref order, component.ModelAssetId, model.SubMeshes[subMesh].MaterialIndex,
+            renderList.MaterialFor(component, slot));
+        if (!material.Blended || camera)
+        {
+            target.Add(Draw(component, model, subMesh, material, cached, bounds, view, target.Count, in order));
+        }
+    }
+
+    SkinnedInstance? SkinnedView(ModelComponent component, VulkanModel model, WorldBoundsCache cached, int start,
+        int last, bool camera) =>
+        camera ? Skin(component, model, cached.ModelMatrix, start, last) : skinning?.Current(component);
+
+    void UseModel(ref DrawOrder order, VulkanModel model)
+    {
         if (!ReferenceEquals(order.Model, model))
         {
             order.Model = model;
             order.ModelOrder = renderList.OrderOf(model);
         }
+    }
 
-        var submitted = target.Count;
-        for (var i = start; i < last; i++)
+    // A deformed model is culled by its posed box, when it has one.
+    static Bounds DrawBounds(SkinnedInstance? skinned, WorldBoundsCache cached, int slot) =>
+        skinned is { WorldBounds.IsEmpty: false } ? skinned.WorldBounds : cached.Bounds[slot];
+
+    // Counts what it culls.
+    bool IsOutOfView(Bounds bounds)
+    {
+        if (GeometryUtility.TestPlanesAabb(frustumPlanes, bounds))
         {
-            var bounds = skinned is { WorldBounds.IsEmpty: false } ? skinned.WorldBounds : cached.Bounds[i - start];
-            if (cull && !GeometryUtility.TestPlanesAabb(frustumPlanes, bounds))
-            {
-                CullingStats = CullingStats with { Culled = CullingStats.Culled + 1 };
-                continue;
-            }
-
-            var slot = i - start;
-            var overrideReference = renderList.MaterialFor(component, slot);
-            var material = ResolveDrawMaterial(ref order, modelAssetId, model.SubMeshes[i].MaterialIndex,
-                overrideReference);
-            var key = RenderList.SortKey(order.MaterialOrder, order.ModelOrder);
-            var blended = material.Blended;
-            if (blended && !camera)
-            {
-                continue;
-            }
-
-            var depth = blended ? Vector3.Transform(bounds.Center, view).Z : 0f;
-            target.Add(new DrawItem(model, i, material, cached.ModelMatrix, cached.NormalMatrix, key,
-                target.Count, bounds, component.Node!.RenderLayer, component.Color,
-                component.CustomData, blended, depth, order.PipelineOrder, component.CastShadows));
+            return false;
         }
 
-        if (camera && skinned is not null && target.Count > submitted)
-        {
-            skinning!.Show(skinned);
-        }
+        CullingStats = CullingStats with { Culled = CullingStats.Culled + 1 };
+        return true;
+    }
+
+    static (int Start, int Last) SubMeshRange(ModelComponent component, VulkanModel model) =>
+        component.TryGetSubMeshRange(out var start, out var count)
+            ? (start, Math.Min(start + count, model.SubMeshes.Count))
+            : (0, model.SubMeshes.Count);
+
+    static DrawItem Draw(ModelComponent component, VulkanModel model, int subMesh, MaterialResource material,
+        WorldBoundsCache cached, Bounds bounds, Matrix4x4 view, int sequence, in DrawOrder order)
+    {
+        var blended = material.Blended;
+        var depth = blended ? Vector3.Transform(bounds.Center, view).Z : 0f;
+        return new DrawItem(model, subMesh, material, cached.ModelMatrix, cached.NormalMatrix,
+            RenderList.SortKey(order.MaterialOrder, order.ModelOrder), sequence, bounds, component.Node!.RenderLayer,
+            component.Color, component.CustomData, blended, depth, order.PipelineOrder, component.CastShadows, cached);
     }
 
     // Consecutive draws of one model and material slot reuse the previous resolution within a BuildDraws call.
@@ -406,12 +446,7 @@ public partial class StandardRenderSystem : IDisposable
         occlusion?.Dispose();
         batches.Dispose();
         skinning?.Dispose();
-        foreach (var instances in frameInstances)
-        {
-            instances?.Dispose();
-        }
-
-        foreach (var instances in casterInstances)
+        foreach (var instances in (InstanceBuffer?[])[.. frameInstances, .. casterInstances, .. previousInstances])
         {
             instances?.Dispose();
         }

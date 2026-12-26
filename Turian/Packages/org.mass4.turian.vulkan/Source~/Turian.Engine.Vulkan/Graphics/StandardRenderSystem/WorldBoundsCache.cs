@@ -26,9 +26,20 @@ sealed class WorldBoundsCache
     Transform transform;
     int start;
     int count;
+    long lastFrame = -1;
+    bool continues;
 
     /// <summary>The model-to-world matrix for the cached transform.</summary>
     public Matrix4x4 ModelMatrix { get; private set; }
+
+    /// <summary>The model-to-world matrix of the previous frame, while <see cref="Moved"/>.</summary>
+    public Matrix4x4 PreviousModelMatrix { get; private set; }
+
+    /// <summary>
+    /// Whether the transform changed since the previous frame; false when there was none, so nothing travels to where
+    /// it first appears.
+    /// </summary>
+    public bool Moved { get; private set; }
 
     /// <summary>The normal matrix for the cached transform.</summary>
     public Matrix4x4 NormalMatrix { get; private set; }
@@ -46,20 +57,32 @@ sealed class WorldBoundsCache
     public CasterState Caster;
 
     /// <summary>Refreshes the selected range when the model, range or cached global transform changes.</summary>
-    public void Update(Model source, Transform global, int rangeStart, int rangeCount)
+    /// <param name="source">The model drawn.</param>
+    /// <param name="global">The node's global transform.</param>
+    /// <param name="rangeStart">The first submesh drawn.</param>
+    /// <param name="rangeCount">The number of submeshes drawn.</param>
+    /// <param name="frame">The number of the frame, which several views may ask in.</param>
+    public void Update(Model source, Transform global, int rangeStart, int rangeCount, long frame)
     {
-        if (ReferenceEquals(model, source) && transform == global && start == rangeStart && count == rangeCount)
+        BeginFrame(frame);
+        if (Holds(source, global, rangeStart, rangeCount))
         {
             return;
         }
 
         Version++;
+        Moved = continues && ReferenceEquals(model, source);
         model = source;
         transform = global;
         start = rangeStart;
         count = rangeCount;
         ModelMatrix = global.Matrix4X4();
         NormalMatrix = global.NormalMatrix();
+        if (!Moved)
+        {
+            PreviousModelMatrix = ModelMatrix;
+        }
+
         if (Bounds.Length != count)
         {
             Bounds = new Bounds[count];
@@ -68,6 +91,20 @@ sealed class WorldBoundsCache
         for (var i = 0; i < count; i++)
         {
             Bounds[i] = ModelBoundsUtility.ToWorldBounds(source.SubMeshes[start + i].Bounds, ModelMatrix);
+        }
+    }
+
+    bool Holds(Model source, Transform global, int rangeStart, int rangeCount) =>
+        ReferenceEquals(model, source) && transform == global && start == rangeStart && count == rangeCount;
+
+    void BeginFrame(long frame)
+    {
+        if (frame != lastFrame)
+        {
+            continues = frame == lastFrame + 1;
+            lastFrame = frame;
+            Moved = false;
+            PreviousModelMatrix = ModelMatrix;
         }
     }
 }

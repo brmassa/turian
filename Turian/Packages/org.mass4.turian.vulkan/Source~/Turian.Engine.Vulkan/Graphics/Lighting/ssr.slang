@@ -7,6 +7,7 @@
 //        3 sampled image  previous frame's resolved HDR colour (premultiplied coverage)
 //        4 sampler        linear, clamp to edge
 //        5 storage image  rgba16f, rgb = radiance, a = confidence; half or full resolution
+//        6 sampled image  object motion, full resolution
 // Push constants (12 bytes): float maxDistance (metres); float thickness (metres); int steps.
 // Dispatch: ceil(outputSize / 8).
 
@@ -17,6 +18,7 @@
 [[vk::binding(3, 0)]] Texture2D<float4> previousColor;
 [[vk::binding(4, 0)]] SamplerState linearClamp;
 [[vk::binding(5, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> output;
+[[vk::binding(6, 0)]] Texture2D<float2> motionMap;
 
 struct Push {
     float maxDistance;
@@ -59,9 +61,9 @@ float3 sampleHalfVector(float3 N, float roughness, float2 random) {
 float4 shadeHit(float2 hitUv, float sceneDepth, int2 fullSize, float3 R, float roughness, float travelled) {
     int2 texel = clamp(int2(hitUv * float2(fullSize)), int2(0), fullSize - 1);
     float3 hitNormal = decodeNormal(normalMap[texel].rg);
-    float4 previous = mul(frame.previousViewProjection, float4(worldPosition(hitUv, sceneDepth), 1.0));
-    if (previous.w <= 0.0) return float4(0.0);
-    float2 previousUv = previous.xy / previous.w * 0.5 + 0.5;
+    float3 previous = previousPlace(hitUv, sceneDepth, motionMap[texel]);
+    if (previous.z <= 0.0) return float4(0.0);
+    float2 previousUv = previous.xy;
     if (any(previousUv < 0.0) || any(previousUv > 1.0)) return float4(0.0);
     float4 color = previousColor.SampleLevel(linearClamp, previousUv, 0.0);
     if (!(color.a > 1e-3)) return float4(0.0);

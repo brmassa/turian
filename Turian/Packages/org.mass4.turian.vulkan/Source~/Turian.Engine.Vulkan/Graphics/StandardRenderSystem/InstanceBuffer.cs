@@ -27,7 +27,8 @@ sealed class InstanceBuffer : IDisposable
             ? new Buffer(vulkan, InstanceData.Size, (uint)capacity, BufferUsageFlags.StorageBufferBit,
                 MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit)
             : new Buffer(vulkan, InstanceData.Size, (uint)capacity,
-                BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
+                BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit | BufferUsageFlags.TransferSrcBit,
+                MemoryPropertyFlags.DeviceLocalBit);
         if (hostVisible && Buffer.Map() != Result.Success)
         {
             throw new VulkanException("Instance buffer mapping failed.");

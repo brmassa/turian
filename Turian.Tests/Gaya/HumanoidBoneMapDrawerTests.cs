@@ -71,9 +71,16 @@ public sealed class HumanoidBoneMapDrawerTests
         Draw();
         Assert.True(Drawn("map/LeftThumb1"));
 
+        DropdownPicker.PickAnother(gui, input, "map/Hips/node/button", Draw);
+        Assert.Contains(settings.BoneMap, static item => item.Bone == HumanoidBone.Hips && item.Node == "Hips");
+
         shown = null;
         Draw();
         Assert.False(Drawn("map/Hips"));
-        Assert.Single(settings.BoneMap);
+        var written = false;
+        InspectorFormsRenderingTests.Frame(gui, surface, font, current =>
+            written = drawer.DrawValue(current, field, "value", new FormRenderContext()));
+        Assert.True(written);
+        Assert.Equal(2, settings.BoneMap.Count);
     }
 }

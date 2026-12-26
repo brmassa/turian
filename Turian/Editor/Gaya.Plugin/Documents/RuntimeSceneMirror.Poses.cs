@@ -39,40 +39,54 @@ sealed partial class RuntimeSceneMirror
 
         // An edit not sent yet wins over the game's motion.
         var unsent = sceneTree.RuntimeEdits != sentEdits;
+        ApplyTransforms(transforms, unsent);
+        ApplyWeights(morphs, unsent);
+    }
+
+    void ApplyTransforms(ReadOnlySpan<byte> transforms, bool unsent)
+    {
         for (; !transforms.IsEmpty; transforms = transforms[PoseStream.RecordLength..])
         {
-            if (!PoseStream.TryRead(transforms[..PoseStream.RecordLength], out var id, out var pose)
-                || !Posed.TryGetValue(id, out var node)
-                || unsent && streamed.TryGetValue(id, out var last) && !node.Transform.Equals(last))
+            if (PoseStream.TryRead(transforms[..PoseStream.RecordLength], out var id, out var pose)
+                && Posed.TryGetValue(id, out var node) && !(unsent && EditedTransform(id, node)))
             {
-                continue;
+                node.Transform = streamed[id] = pose;
             }
-
-            node.Transform = streamed[id] = pose;
         }
+    }
 
+    bool EditedTransform(Guid id, Node node) => streamed.TryGetValue(id, out var last) && !node.Transform.Equals(last);
+
+    bool EditedWeights(Guid id, SkinnedModelComponent component) =>
+        weights.TryGetValue(id, out var last) && !Holds(component, last);
+
+    void ApplyWeights(ReadOnlySpan<byte> morphs, bool unsent)
+    {
         while (PoseStream.TryReadWeights(ref morphs, out var id, out var bytes))
         {
-            if (Morphed(id) is not { } component
-                || unsent && weights.TryGetValue(id, out var last) && !Holds(component, last))
+            if (Morphed(id) is { } component && !(unsent && EditedWeights(id, component)))
             {
-                continue;
+                Weigh(component, Keep(id, bytes));
             }
-
-            var count = bytes.Length / sizeof(float);
-            if (!weights.TryGetValue(id, out var held) || held.Length != count)
-            {
-                weights[id] = held = new float[count];
-            }
-
-            for (var i = 0; i < count; i++)
-            {
-                var weight = BinaryPrimitives.ReadSingleLittleEndian(bytes[(i * sizeof(float))..]);
-                held[i] = float.IsFinite(weight) ? weight : 0;
-            }
-
-            Weigh(component, held);
         }
+    }
+
+    // Records what the game says a component's weights are.
+    float[] Keep(Guid id, ReadOnlySpan<byte> bytes)
+    {
+        var count = bytes.Length / sizeof(float);
+        if (!weights.TryGetValue(id, out var held) || held.Length != count)
+        {
+            weights[id] = held = new float[count];
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var weight = BinaryPrimitives.ReadSingleLittleEndian(bytes[(i * sizeof(float))..]);
+            held[i] = float.IsFinite(weight) ? weight : 0;
+        }
+
+        return held;
     }
 
     static bool Holds(SkinnedModelComponent component, float[] held) =>

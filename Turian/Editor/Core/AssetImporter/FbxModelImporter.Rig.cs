@@ -125,6 +125,46 @@ public sealed partial class FbxModelImporter
     static unsafe void BuildSkins(
         AssimpScene* scene, List<FbxMeshInfo> meshes, FbxRig rig, Dictionary<string, int> nodes)
     {
+        var (joints, anyBind) = Joints(scene);
+        if (joints.Count == 0 || !joints.TrueForAll(nodes.ContainsKey))
+        {
+            return;
+        }
+
+        SkinMeshes(scene, meshes, rig, nodes, joints, anyBind);
+    }
+
+    static unsafe void SkinMeshes(AssimpScene* scene, List<FbxMeshInfo> meshes, FbxRig rig,
+        Dictionary<string, int> nodes, List<string> joints, Dictionary<string, Matrix4x4> anyBind)
+    {
+        var indices = joints.Select((name, i) => (name, i)).ToDictionary(x => x.name, x => x.i, StringComparer.Ordinal);
+        for (var i = 0; i < meshes.Count; i++)
+        {
+            var binds = joints.Select(name => anyBind[name]).ToList();
+            var bounds = Enumerable.Repeat(Bounds.Empty, joints.Count).ToList();
+            if (BindMesh(scene, meshes[i], indices, binds, bounds))
+            {
+                rig.MeshSkins[i] = ShareSkin(rig, [.. joints.Select(name => nodes[name])], binds, bounds);
+            }
+        }
+    }
+
+    // Takes the mesh's own inverse binds and joint bounds; false when none of its parts has a bone.
+    static unsafe bool BindMesh(AssimpScene* scene, FbxMeshInfo mesh, Dictionary<string, int> indices,
+        List<Matrix4x4> binds, List<Bounds> bounds)
+    {
+        HashSet<int> bound = [];
+        foreach (var sceneMesh in mesh.SceneMeshes)
+        {
+            AddBones(scene->MMeshes[sceneMesh], indices, binds, bounds, bound);
+        }
+
+        return bound.Count > 0;
+    }
+
+    // Every bone in the order the meshes first name it, with the first inverse bind seen for it.
+    static unsafe (List<string> Joints, Dictionary<string, Matrix4x4> Binds) Joints(AssimpScene* scene)
+    {
         List<string> joints = [];
         Dictionary<string, Matrix4x4> anyBind = new(StringComparer.Ordinal);
         for (uint m = 0; m < scene->MNumMeshes; m++)
@@ -140,44 +180,26 @@ public sealed partial class FbxModelImporter
             }
         }
 
-        if (joints.Count == 0 || !joints.TrueForAll(nodes.ContainsKey))
+        return (joints, anyBind);
+    }
+
+    // Meshes with the same inverse binds share a skin, whose joint bounds grow to hold them all.
+    static int ShareSkin(FbxRig rig, List<int> joints, List<Matrix4x4> binds, List<Bounds> bounds)
+    {
+        var skin = rig.Skins.FindIndex(s => s.InverseBinds.SequenceEqual(binds));
+        if (skin < 0)
         {
-            return;
+            rig.Skins.Add(new FbxSkinInfo(joints, binds, bounds));
+            return rig.Skins.Count - 1;
         }
 
-        var indices = joints.Select((name, i) => (name, i)).ToDictionary(x => x.name, x => x.i, StringComparer.Ordinal);
-        for (var i = 0; i < meshes.Count; i++)
+        var shared = rig.Skins[skin].JointBounds;
+        for (var j = 0; j < shared.Count; j++)
         {
-            var binds = joints.Select(name => anyBind[name]).ToList();
-            var bounds = Enumerable.Repeat(Bounds.Empty, joints.Count).ToList();
-            HashSet<int> bound = [];
-            foreach (var sceneMesh in meshes[i].SceneMeshes)
-            {
-                AddBones(scene->MMeshes[sceneMesh], indices, binds, bounds, bound);
-            }
-
-            if (bound.Count == 0)
-            {
-                continue;
-            }
-
-            var skin = rig.Skins.FindIndex(s => s.InverseBinds.SequenceEqual(binds));
-            if (skin < 0)
-            {
-                skin = rig.Skins.Count;
-                rig.Skins.Add(new FbxSkinInfo([.. joints.Select(name => nodes[name])], binds, bounds));
-            }
-            else
-            {
-                var shared = rig.Skins[skin].JointBounds;
-                for (var j = 0; j < shared.Count; j++)
-                {
-                    shared[j] = shared[j].Encapsulate(bounds[j]);
-                }
-            }
-
-            rig.MeshSkins[i] = skin;
+            shared[j] = shared[j].Encapsulate(bounds[j]);
         }
+
+        return skin;
     }
 
     static unsafe void AddBones(
@@ -265,24 +287,29 @@ public sealed partial class FbxModelImporter
             }
 
             var keys = targets.Select(static _ => (Times: new List<float>(), Values: new List<float>())).ToList();
-            for (var k = 0; k < source->MNumKeys; k++)
-            {
-                var key = source->MKeys[k];
-                for (var v = 0; v < key.MNumValuesAndWeights; v++)
-                {
-                    if (key.MValues[v] < keys.Count)
-                    {
-                        keys[(int)key.MValues[v]].Times.Add((float)(key.MTime / rate));
-                        keys[(int)key.MValues[v]].Values.Add((float)key.MWeights[v]);
-                    }
-                }
-            }
-
+            ReadWeightKeys(source, keys, rate);
             result.AddRange(keys.Select((track, i) => new ModelAnimationAssets.WeightChannel(
                 node, targets[i], AnimationInterpolation.Linear, [.. track.Times], [.. track.Values])));
         }
 
         return result;
+    }
+
+    static unsafe void ReadWeightKeys(Silk.NET.Assimp.MeshMorphAnim* source, List<(List<float> Times, List<float> Values)> keys,
+        double rate)
+    {
+        for (var k = 0; k < source->MNumKeys; k++)
+        {
+            var key = source->MKeys[k];
+            for (var v = 0; v < key.MNumValuesAndWeights; v++)
+            {
+                if (key.MValues[v] < keys.Count)
+                {
+                    keys[(int)key.MValues[v]].Times.Add((float)(key.MTime / rate));
+                    keys[(int)key.MValues[v]].Values.Add((float)key.MWeights[v]);
+                }
+            }
+        }
     }
 
     static unsafe ModelAnimationAssets.Channel Vectors(

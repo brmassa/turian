@@ -77,11 +77,8 @@ sealed class SceneRenderer : IDisposable
     public void Prepare(in FrameInfo info, GlobalUbo ubo)
     {
         var extent = new Extent2D(info.ViewportWidth, info.ViewportHeight);
-        frame.Quality = QualitySettings.From(vulkan.GraphicsSettings);
-        if (DebugView != LightingDebugView.None)
-        {
-            frame.Quality = frame.Quality with { Bloom = 0f };
-        }
+        frame.Quality = ChooseQuality();
+        Standard.TracksMotion = frame.Quality.ReadsMotion;
 
         PrepareTargets(extent);
         hdr.Advance();
@@ -101,6 +98,7 @@ sealed class SceneRenderer : IDisposable
         frame.PreviousViewProjection = hdr.HistoryValid ? lastViewProjection : viewProjection;
         lastViewProjection = viewProjection;
         frame.ViewProjection = viewProjection;
+        frame.Jitter = Vector2.Zero;
         if (frame.Quality.TemporalAntialiasing)
         {
             Jitter(projection);
@@ -118,7 +116,7 @@ sealed class SceneRenderer : IDisposable
         // The neutral environment lights at full strength until a pass replaces it.
         block.Environment = new Vector4(1f, 0f, 0f, frameNumber++);
 
-        if (frame.Quality.Shadows != RenderQuality.Off || frame.Quality.GlobalIllumination != RenderQuality.Off)
+        if (frame.Quality is not { Shadows: RenderQuality.Off, GlobalIllumination: RenderQuality.Off })
         {
             Standard.TrackCasters();
         }
@@ -160,7 +158,7 @@ sealed class SceneRenderer : IDisposable
         RecordDecals(commandBuffer, depthView);
         if (frame.Quality.TemporalAntialiasing)
         {
-            temporal.Record(frame, screenSpace.Depth!);
+            temporal.Record(frame, screenSpace.Depth!, screenSpace.Motion!, DebugView == LightingDebugView.Motion);
         }
 
         hdr.Current.Transition(commandBuffer, ImageLayout.ShaderReadOnlyOptimal,
@@ -201,6 +199,19 @@ sealed class SceneRenderer : IDisposable
         lighting.Dispose();
     }
 
+    // A debug view shows its term alone; the pass that averages frames draws the motion.
+    QualitySettings ChooseQuality()
+    {
+        var quality = QualitySettings.From(vulkan.GraphicsSettings);
+        return DebugView == LightingDebugView.None
+            ? quality
+            : quality with
+            {
+                Bloom = 0f,
+                TemporalAntialiasing = quality.TemporalAntialiasing || DebugView == LightingDebugView.Motion,
+            };
+    }
+
     void PrepareTargets(Extent2D extent)
     {
         var glows = frame.Quality.Bloom > 0f;
@@ -233,6 +244,7 @@ sealed class SceneRenderer : IDisposable
         lastCamera = camera;
         var offset = temporal.Jitter * 2f / new Vector2(hdr.Extent.Width, hdr.Extent.Height);
         var moved = projection * Matrix4x4.CreateTranslation(offset.X, offset.Y, 0f);
+        frame.Jitter = offset;
         frame.ViewProjection = camera.View * moved;
         frame.Info.GlobalDescriptorSet = views.Add(
             new SceneView(camera.View, moved, camera.Position, camera.Front, camera.Viewport), frame.Ubo);

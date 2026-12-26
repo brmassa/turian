@@ -8,6 +8,7 @@
 //        4 sampled image  this shader's output of the previous frame, full resolution
 //        5 sampler        linear, clamp to edge
 //        6 storage image  rgba16f, rgb = radiance, a = confidence, full resolution (screenReflections)
+//        7 sampled image  object motion, full resolution
 // Push constants (4 bytes): float historyWeight (0 when the history image holds nothing valid, else about 0.9; scaled
 // here by roughness).
 // Dispatch: ceil(outputSize / 8).
@@ -22,6 +23,7 @@
 [[vk::binding(4, 0)]] Texture2D<float4> history;
 [[vk::binding(5, 0)]] SamplerState linearClamp;
 [[vk::binding(6, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> output;
+[[vk::binding(7, 0)]] Texture2D<float2> motionMap;
 
 struct Push {
     float historyWeight;
@@ -95,9 +97,9 @@ void computeMain(uint3 id : SV_DispatchThreadID) {
     }
     float4 current = total > 1e-4 ? sum / total : compress(traced[clamp(centre, int2(0), rawSize - 1)]);
 
-    float4 previous = mul(frame.previousViewProjection, float4(P, 1.0));
-    if (push.historyWeight > 0.0 && previous.w > 0.0) {
-        float2 previousUv = previous.xy / previous.w * 0.5 + 0.5;
+    float3 previous = previousPlace(uv, depth, motionMap[pixel]);
+    if (push.historyWeight > 0.0 && previous.z > 0.0) {
+        float2 previousUv = previous.xy;
         if (all(previousUv >= 0.0) && all(previousUv <= 1.0)) {
             float4 old = compress(max(history.SampleLevel(linearClamp, previousUv, 0.0), 0.0));
             // A mirror's trace is nearly noise-free and shows lag most; noise on rougher surfaces needs a longer average.

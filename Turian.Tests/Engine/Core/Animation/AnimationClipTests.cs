@@ -125,4 +125,19 @@ public class AnimationClipTests
     [InlineData(1f, 0f, true, 0f)]
     public void TimeWrapsOrClamps(float time, float duration, bool loop, float expected) =>
         Assert.Equal(expected, AnimationSampler.WrapTime(time, duration, loop), 1e-5f);
+
+    /// <summary>A negative duration and an unknown target are rejected.</summary>
+    [Fact]
+    public void ImpossibleValuesAreRejected()
+    {
+        var negative = Sample();
+        negative.Duration = -1;
+        var unknown = Sample();
+        unknown.Tracks = [new AnimationTrack(0, (AnimationTarget)9, AnimationInterpolation.Step, 1, 0, 0)];
+
+        foreach (var clip in (AnimationClipAsset[])[negative, unknown])
+        {
+            Assert.Throws<InvalidDataException>(() => AnimationClipAsset.Read(new MemoryStream(Bytes(clip))));
+        }
+    }
 }

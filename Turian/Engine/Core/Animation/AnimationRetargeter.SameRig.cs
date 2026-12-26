@@ -33,37 +33,50 @@ public sealed partial class AnimationRetargeter
 
         for (var bone = 0; bone < Math.Max(source.Humanoid.Count, target.Humanoid.Count); bone++)
         {
-            var from = Node(source, (HumanoidBone)bone);
-            var to = Node(target, (HumanoidBone)bone);
-            if (from < 0 && to < 0)
-            {
-                continue;
-            }
-
-            if (from < 0 || to < 0 || source.Names[from] != target.Names[to])
-            {
-                return false;
-            }
-
-            var fromParent = source.Parents[from];
-            var toParent = target.Parents[to];
-            if (bone == (int)HumanoidBone.Hips)
-            {
-                var a = fromParent < 0 ? Quaternion.Identity : sourceRest[fromParent].Orientation;
-                var b = toParent < 0 ? Quaternion.Identity : targetRest[toParent].Orientation;
-                if (MathF.Abs(Quaternion.Dot(a, b)) < 0.999f)
-                {
-                    return false;
-                }
-            }
-            else if (fromParent < 0 || toParent < 0 || source.Names[fromParent] != target.Names[toParent]
-                     || !SameDirection(source.Rest[from].Position, target.Rest[to].Position))
+            if (!SharesBone((HumanoidBone)bone, sourceRest, targetRest))
             {
                 return false;
             }
         }
 
         return LegLength(source, sourceRest) > 0 && LegLength(target, targetRest) > 0;
+    }
+
+    // A part neither rig has is shared.
+    bool SharesBone(HumanoidBone bone, Transform[] sourceRest, Transform[] targetRest)
+    {
+        var from = Node(source, bone);
+        var to = Node(target, bone);
+        if (from < 0 || to < 0)
+        {
+            return from < 0 && to < 0;
+        }
+
+        if (source.Names[from] != target.Names[to])
+        {
+            return false;
+        }
+
+        return bone == HumanoidBone.Hips
+            ? SharesHipsAxes(from, to, sourceRest, targetRest)
+            : SharesOffset(from, to);
+    }
+
+    bool SharesHipsAxes(int from, int to, Transform[] sourceRest, Transform[] targetRest)
+    {
+        var fromParent = source.Parents[from];
+        var toParent = target.Parents[to];
+        var a = fromParent < 0 ? Quaternion.Identity : sourceRest[fromParent].Orientation;
+        var b = toParent < 0 ? Quaternion.Identity : targetRest[toParent].Orientation;
+        return !(MathF.Abs(Quaternion.Dot(a, b)) < 0.999f);
+    }
+
+    bool SharesOffset(int from, int to)
+    {
+        var fromParent = source.Parents[from];
+        var toParent = target.Parents[to];
+        return fromParent >= 0 && toParent >= 0 && source.Names[fromParent] == target.Names[toParent]
+            && SameDirection(source.Rest[from].Position, target.Rest[to].Position);
     }
 
     // Exporters put axis and unit conversions above the hips, so those nodes are not one-to-one.

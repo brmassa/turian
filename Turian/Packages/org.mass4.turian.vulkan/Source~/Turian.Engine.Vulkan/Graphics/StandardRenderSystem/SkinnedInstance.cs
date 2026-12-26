@@ -12,6 +12,9 @@ sealed class SkinnedInstance : IDisposable
     readonly Buffer[] inputs = new Buffer[SwapChain.MaxFramesInFlight];
     readonly DescriptorSet[] sets = new DescriptorSet[SwapChain.MaxFramesInFlight];
     readonly DescriptorPool pool;
+    readonly Vulkan vulkan;
+    readonly Buffer posed;
+    Buffer? previous;
     Vector4[] pose;
     Vector4[] next;
     long poseFrame = -1;
@@ -25,6 +28,7 @@ sealed class SkinnedInstance : IDisposable
     public SkinnedInstance(Vulkan vulkan, DescriptorSetLayout layout, SkinnedModelComponent component,
         VulkanModel source, MeshMorphs? morphs)
     {
+        this.vulkan = vulkan;
         Component = component;
         Source = source;
         Morphs = morphs;
@@ -32,9 +36,9 @@ sealed class SkinnedInstance : IDisposable
         var elements = (uint)Math.Max(1, (JointCount * 4) + (morphs?.Targets.Count ?? 0));
         pose = new Vector4[elements];
         next = new Vector4[elements];
-        var posed = new Buffer(vulkan, Vertex.SizeOf(), source.VertexCount,
-            BufferUsageFlags.VertexBufferBit | BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit,
-            MemoryPropertyFlags.DeviceLocalBit);
+        posed = new Buffer(vulkan, Vertex.SizeOf(), source.VertexCount,
+            BufferUsageFlags.VertexBufferBit | BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit
+            | BufferUsageFlags.TransferSrcBit, MemoryPropertyFlags.DeviceLocalBit);
         // A frame that draws without dispatching then shows the bind pose instead of uninitialized memory.
         vulkan.Device.CopyBuffer(source.VertexBuffer.VkBuffer, posed.VkBuffer, posed.BufferSize);
         Model = new VulkanModel(source, posed);
@@ -87,11 +91,35 @@ sealed class SkinnedInstance : IDisposable
     /// <summary>Goes up each time <see cref="ReadPose"/> finds a pose unlike the last one; zero before the first.</summary>
     public int PoseVersion { get; private set; }
 
+    /// <summary>The frame the vertices were last posed in, and the <see cref="PoseVersion"/> they show.</summary>
+    public (long Frame, int Version) Posed { get; set; } = (-1, 0);
+
     /// <summary>The box around the posed mesh, empty when the skin records no bounds.</summary>
     public Bounds WorldBounds { get; set; }
 
     /// <summary>The frame the component was last gathered in.</summary>
     public long LastSeen { get; set; }
+
+    /// <summary>
+    /// Copies the posed vertices before they are posed anew, when they show the previous frame and the pose changed;
+    /// otherwise the model has no <see cref="VulkanModel.PreviousVertices"/>.
+    /// </summary>
+    /// <param name="commandBuffer">A command buffer ordered after the last use of the vertices.</param>
+    public void KeepPrevious(CommandBuffer commandBuffer)
+    {
+        ReadPose();
+        Model.PreviousVertices = null;
+        if (Posed.Frame != LastSeen - 1 || Posed.Version == PoseVersion || End == First)
+        {
+            return;
+        }
+
+        Model.PreviousVertices = previous ??= new Buffer(vulkan, Vertex.SizeOf(), Source.VertexCount,
+            BufferUsageFlags.VertexBufferBit | BufferUsageFlags.TransferDstBit, MemoryPropertyFlags.DeviceLocalBit);
+        var start = (ulong)First * Vertex.SizeOf();
+        BufferCopy region = new(start, start, (ulong)(End - First) * Vertex.SizeOf());
+        vulkan.Vk.CmdCopyBuffer(commandBuffer, posed.VkBuffer, previous.VkBuffer, 1, in region);
+    }
 
     /// <summary>Limits posing to the vertices the submeshes from <paramref name="start"/> to <paramref name="end"/> read.</summary>
     /// <param name="start">The first submesh drawn.</param>
@@ -179,6 +207,7 @@ sealed class SkinnedInstance : IDisposable
             buffer.Dispose();
         }
 
+        previous?.Dispose();
         Model.Dispose();
     }
 }

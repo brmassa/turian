@@ -10,6 +10,9 @@ namespace Turian.Engine.Core;
 [PublicAPI]
 public partial class FootPlacementComponent : AnimationConstraintComponent
 {
+    // The cosine of the steepest ground a sole lies on, 60 degrees; it stays level on anything steeper.
+    const float steepest = 0.5f;
+
     readonly Foot[] feet =
     [
         new(HumanoidBone.LeftUpperLeg, HumanoidBone.LeftLowerLeg, HumanoidBone.LeftFoot),
@@ -77,9 +80,7 @@ public partial class FootPlacementComponent : AnimationConstraintComponent
     {
         SolveLimb(foot.Upper!, foot.Lower!, foot.End!, foot.Pose.Position + (up * (foot.Height * weight)), null, 0,
             forward);
-        var slope = AlignToSlope
-            ? Quaternion.Slerp(Quaternion.Identity, Arc(up, foot.Normal), weight)
-            : Quaternion.Identity;
+        var slope = Quaternion.Slerp(Quaternion.Identity, Arc(up, foot.Normal), weight);
         Turn(foot.End!, Quaternion.Normalize(slope * foot.Pose.Orientation
             * Quaternion.Inverse(foot.End!.GlobalTransform.Orientation)));
     }
@@ -95,14 +96,20 @@ public partial class FootPlacementComponent : AnimationConstraintComponent
 
     (float Height, Vector3 Normal) Probe(IPhysicsQueries physics, Node body, Vector3 foot, Vector3 floor, Vector3 up)
     {
-        var level = foot - (up * Vector3.Dot(foot - floor, up));
-        var hits = physics.RaycastAll(new Ray(level + (up * StepHeight), -up), StepHeight * 2, Ground);
+        var rise = Vector3.Dot(foot - floor, up);
+        var hits = physics.RaycastAll(new Ray(foot + (up * (StepHeight - rise)), -up), StepHeight * 2, Ground);
         for (var i = 0; i < hits.Count; i++)
         {
-            if (!IsWithin(hits[i].Node, body))
+            var hit = hits[i];
+            if (hit.IsTrigger || IsWithin(hit.Node, body))
             {
-                return (StepHeight - hits[i].Distance, hits[i].Normal);
+                continue;
             }
+
+            var height = StepHeight - hit.Distance;
+            var level = Vector3.Dot(hit.Normal, up);
+            // A turned sole needs its ankle higher to stay as far from the ground.
+            return AlignToSlope && level > steepest ? (height + (rise * ((1 / level) - 1)), hit.Normal) : (height, up);
         }
 
         return (0, up);

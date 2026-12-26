@@ -170,7 +170,8 @@ sealed unsafe class ScreenSpacePrepass(Vulkan vulkan, Buffer[] uniforms) : IDisp
     }
 
     static void Read(CommandBuffer commandBuffer, GpuImage image) =>
-        image.Transition(commandBuffer, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlags2.ComputeShaderBit,
+        image.Transition(commandBuffer, ImageLayout.ShaderReadOnlyOptimal,
+            PipelineStageFlags2.ComputeShaderBit | PipelineStageFlags2.FragmentShaderBit,
             AccessFlags2.ShaderSampledReadBit);
 
     // Barriers on a combined depth-stencil image cover both aspects.

@@ -319,44 +319,76 @@ public static class PlayWorkerProtocol
         {
             throw new InvalidDataException("Invalid Play worker server message length.");
         }
-        var header = new byte[HeaderLength];
-        await stream.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
-        var version = BinaryPrimitives.ReadUInt16LittleEndian(header);
-        var type = header[2];
-        var session = new Guid(header.AsSpan(3, 16));
-        var generation = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(19));
-        var revision = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(27));
-        var sequence = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(35));
-        var timestamp = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(43));
-        var width = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(51));
-        var height = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(55));
-        var payloadLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(59));
-        var appliedInput = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(63));
-        if (version != Version || type is not (1 or 2 or 3 or 4) || session != expectedSessionId ||
-            generation != expectedGeneration || revision != expectedRevision || sequence <= previousSequence ||
-            timestamp < 0 || payloadLength < 0 || bodyLength != HeaderLength + payloadLength ||
-            (type == 1 && (width is 0 or > MaximumDimension || height is 0 or > MaximumDimension ||
-                payloadLength != checked((int)(width * height * 4)) || payloadLength > MaximumFrameLength)) ||
-            (type == 2 && (width != 0 || height != 0 || payloadLength is <= 0 or > MaximumFrameLength)) ||
-            (type == 3 && (width != 0 || height != 0 || payloadLength > MaximumControlLength)) ||
-            (type == 4 && (width != 0 || height != 0 || payloadLength > PoseStream.MaximumLength)))
+        var header = await ReadHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
+        if (!header.Follows(expectedSessionId, expectedGeneration, expectedRevision, previousSequence)
+            || !header.Fits(bodyLength))
         {
             throw new InvalidDataException("Invalid or out-of-order Play worker server message.");
         }
-        var payload = new byte[payloadLength];
+
+        var payload = new byte[header.PayloadLength];
         await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
-        if (type == 4 && !PoseStream.IsValid(payload))
+        return ToMessage(header, payload);
+    }
+
+    static async Task<ServerHeader> ReadHeaderAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        var header = new byte[HeaderLength];
+        await stream.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
+        return new ServerHeader(
+            BinaryPrimitives.ReadUInt16LittleEndian(header),
+            header[2],
+            new Guid(header.AsSpan(3, 16)),
+            BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(19)),
+            BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(27)),
+            BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(35)),
+            BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(43)),
+            BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(51)),
+            BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(55)),
+            BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(59)),
+            BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(63)));
+    }
+
+    // The fixed fields before a server message's payload; type 1 is a frame, 2 runtime JSON, 3 clipboard, 4 poses.
+    readonly record struct ServerHeader(ushort Version, byte Type, Guid Session, long Generation, long Revision,
+        long Sequence, long Timestamp, uint Width, uint Height, int PayloadLength, long AppliedInput)
+    {
+        public bool Follows(Guid session, long generation, long revision, long previousSequence) =>
+            Version == PlayWorkerProtocol.Version && Session == session && Generation == generation
+            && Revision == revision && Sequence > previousSequence && Timestamp >= 0;
+
+        public bool Fits(int bodyLength) =>
+            PayloadLength >= 0 && bodyLength == HeaderLength + PayloadLength
+            && (Type == 1 ? IsFrame() : Width == 0 && Height == 0 && IsDataLength());
+
+        bool IsFrame() =>
+            Width is not (0 or > MaximumDimension) && Height is not (0 or > MaximumDimension)
+            && PayloadLength == checked((int)(Width * Height * 4)) && PayloadLength <= MaximumFrameLength;
+
+        bool IsDataLength() => Type switch
+        {
+            2 => PayloadLength is > 0 and <= MaximumFrameLength,
+            3 => PayloadLength <= MaximumControlLength,
+            4 => PayloadLength <= PoseStream.MaximumLength,
+            _ => false,
+        };
+    }
+
+    static PlayWorkerServerMessage ToMessage(in ServerHeader header, byte[] payload)
+    {
+        if (header.Type == 4 && !PoseStream.IsValid(payload))
         {
             throw new InvalidDataException("Invalid Play worker pose message.");
         }
-        return type switch
+
+        return header.Type switch
         {
-            1 => new PlayWorkerServerMessage(sequence,
-                new PlayWorkerFrame(session, generation, revision, sequence, timestamp, (int)width, (int)height,
-                    payload, appliedInput), null),
-            2 => new PlayWorkerServerMessage(sequence, null, payload),
-            4 => new PlayWorkerServerMessage(sequence, null, null) { Poses = payload },
-            _ => new PlayWorkerServerMessage(sequence, null, null) { ClipboardText = DecodeClipboard(payload) },
+            1 => new PlayWorkerServerMessage(header.Sequence,
+                new PlayWorkerFrame(header.Session, header.Generation, header.Revision, header.Sequence,
+                    header.Timestamp, (int)header.Width, (int)header.Height, payload, header.AppliedInput), null),
+            2 => new PlayWorkerServerMessage(header.Sequence, null, payload),
+            4 => new PlayWorkerServerMessage(header.Sequence, null, null) { Poses = payload },
+            _ => new PlayWorkerServerMessage(header.Sequence, null, null) { ClipboardText = DecodeClipboard(payload) },
         };
     }
 
