@@ -216,4 +216,95 @@ public class AnimationRetargeterTests
         Assert.Equal(Vector3.One, to.Positions[1]);
         Assert.True(AnimationRetargeter.For(source, Skeleton(["a", "b"], [-1, 0])).IsDirect);
     }
+
+    /// <summary>
+    /// A clip from a file that rests in a posed frame reaches another rig wrong, and right once its skeleton reads
+    /// that pose from the same character in its modelling pose.
+    /// </summary>
+    [Fact]
+    public void ReferencePoseFixesAPosedRest()
+    {
+        var clean = Humanoid(1, Quaternion.Identity, Quaternion.Identity, 0, 1);
+        var target = Humanoid(1, Quaternion.Identity, Quaternion.Identity, 0.8f, 2, 2);
+        var posed = Humanoid(1, Quaternion.Identity, Quaternion.Identity, 0, 1);
+        foreach (var bone in (string[])["Spine", "Head", "LeftHand"])
+        {
+            var node = posed.Names.IndexOf(bone);
+            posed.Rest[node] = posed.Rest[node] with
+            {
+                Orientation = Quaternion.Normalize(
+                    posed.Rest[node].Orientation * Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.7f)),
+            };
+        }
+
+        var hips = posed.Names.IndexOf("Hips");
+        var standing = posed.Rest[hips].Position;
+        posed.Rest[hips] = posed.Rest[hips] with { Position = standing - (Vector3.UnitY * 0.3f) };
+
+        Transform[] Retarget(SkeletonAsset source, bool holdCleanPose)
+        {
+            var from = new AnimationPose(source.Names.Count);
+            from.Reset(source);
+            if (holdCleanPose)
+            {
+                for (var i = 0; i < from.Count; i++)
+                {
+                    from[i] = clean.Rest[i];
+                    from.Driven[i] = true;
+                }
+            }
+
+            var to = new AnimationPose(target.Names.Count);
+            to.Reset(target);
+            AnimationRetargeter.For(source, target).Apply(from, to);
+            return Globals(target, to);
+        }
+
+        float Error(Transform[] a, Transform[] b) => a.Zip(b).Max(static pair =>
+            Vector3.Distance(pair.First.Position, pair.Second.Position)
+            + (1 - MathF.Abs(Quaternion.Dot(pair.First.Orientation, pair.Second.Orientation))));
+
+        var expected = Retarget(clean, true);
+        Assert.True(Error(expected, Retarget(posed, true)) > 0.05f);
+
+        var fixedUp = Skeleton(posed.Names, posed.Parents, posed.Rest);
+        fixedUp.PoseRest = AnimationRetargeter.ReferenceRest(fixedUp, clean);
+
+        Assert.True(Error(expected, Retarget(fixedUp, true)) < 1e-3f);
+        Assert.Equal(posed.Rest, fixedUp.Rest);
+        Assert.True(Vector3.Distance(standing, fixedUp.PoseRest[hips].Position) < 1e-4f);
+        // A part the clip never keys still holds the file's own pose.
+        var untracked = Retarget(fixedUp, false);
+        var head = target.Names.IndexOf("Head");
+        Assert.True(MathF.Abs(Quaternion.Dot(expected[head].Orientation, untracked[head].Orientation)) < 0.999f);
+    }
+
+    /// <summary>A skeleton reads its reference pose when loaded; itself or a missing one leaves its own rest.</summary>
+    [Fact]
+    public void ReferencePoseResolvesAtLoad()
+    {
+        using var rig = new SkinnedModelRig();
+        var reference = Humanoid(1, Quaternion.Identity, Quaternion.Identity, 0, 1);
+        reference.Id = Guid.NewGuid();
+        SkeletonAsset Posed(Guid? pose)
+        {
+            var skeleton = Humanoid(1, Quaternion.Identity, Quaternion.Identity, 0.5f, 3);
+            skeleton.Id = Guid.NewGuid();
+            skeleton.ReferencePose = new AssetReference<SkeletonAsset>(pose ?? skeleton.Id);
+            rig.Register(skeleton);
+            return SkeletonAsset.Resolve(rig.Database, skeleton.Id)!;
+        }
+
+        var waiting = Posed(reference.Id);
+        Assert.Equal(waiting.Rest, waiting.PoseRest);
+        rig.Register(reference);
+        var loaded = Posed(reference.Id);
+        var hand = loaded.Names.IndexOf("LeftHand");
+
+        Assert.Equal(reference.Rest[hand].Orientation, loaded.PoseRest[hand].Orientation);
+        Assert.NotEqual(reference.Rest[hand].Orientation, loaded.Rest[hand].Orientation);
+        var self = Posed(null);
+        Assert.Equal(self.Rest, self.PoseRest);
+        Assert.Null(Serializer.LoadData<SkeletonAsset>(Serializer.Serialize<Asset>(Skeleton(["a"], [-1])))!.ReferencePose);
+    }
 }

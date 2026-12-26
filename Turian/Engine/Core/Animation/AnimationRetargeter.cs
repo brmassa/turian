@@ -33,6 +33,9 @@ public sealed partial class AnimationRetargeter
     // The source node each target node follows, or -1 to stay at rest.
     readonly int[] map;
 
+    // Source nodes resting away from their reference pose.
+    readonly bool[] posed = [];
+
     // Humanoid only: a mapped node's global orientation is pre * animated source global * post.
     readonly bool humanoid;
     readonly Quaternion pre;
@@ -57,8 +60,8 @@ public sealed partial class AnimationRetargeter
             return;
         }
 
-        var sourceRest = Globals(source);
-        var targetRest = Globals(target);
+        var sourceRest = Globals(source.Parents, source.PoseRest);
+        var targetRest = Globals(target.Parents, target.PoseRest);
         if (SharesRig(sourceRest, targetRest))
         {
             sameRig = true;
@@ -67,7 +70,7 @@ public sealed partial class AnimationRetargeter
             hipRatio = LegLength(target, targetRest) / LegLength(source, sourceRest);
             targetHipsParent = target.Parents[targetHips] < 0
                 ? Transform.Identity
-                : targetRest[target.Parents[targetHips]];
+                : Globals(target.Parents, target.Rest)[target.Parents[targetHips]];
             MapByName();
             KeepBelowHips();
             return;
@@ -82,6 +85,7 @@ public sealed partial class AnimationRetargeter
         }
 
         humanoid = true;
+        posed = Posed(source);
         pre = Quaternion.Normalize(targetFrame * Quaternion.Inverse(sourceFrame));
         var alignment = Align(sourceRest, targetRest);
         post = new Quaternion[map.Length];
@@ -160,20 +164,20 @@ public sealed partial class AnimationRetargeter
     static int Node(SkeletonAsset skeleton, HumanoidBone bone) =>
         (int)bone < skeleton.Humanoid.Count ? skeleton.Humanoid[(int)bone] : -1;
 
-    static Transform[] Globals(SkeletonAsset skeleton)
+    internal static Transform[] Globals(IReadOnlyList<int> parents, IReadOnlyList<Transform> rest)
     {
-        var globals = new Transform[skeleton.Names.Count];
+        var globals = new Transform[rest.Count];
         for (var i = 0; i < globals.Length; i++)
         {
-            var parent = skeleton.Parents[i];
-            globals[i] = parent < 0 ? skeleton.Rest[i] : skeleton.Rest[i].AddParent(globals[parent]);
+            var parent = parents[i];
+            globals[i] = parent < 0 ? rest[i] : rest[i].AddParent(globals[parent]);
         }
 
         return globals;
     }
 
     // Takes body axes (side towards the left, up, forward) to model space; null when the rest pose does not give them.
-    static Quaternion? BodyFrame(SkeletonAsset skeleton, Transform[] rest)
+    internal static Quaternion? BodyFrame(SkeletonAsset skeleton, Transform[] rest)
     {
         var hips = Node(skeleton, HumanoidBone.Hips);
         var left = Node(skeleton, HumanoidBone.LeftUpperLeg);
@@ -215,7 +219,7 @@ public sealed partial class AnimationRetargeter
         return height;
     }
 
-    static Quaternion Arc(Vector3 from, Vector3 to)
+    internal static Quaternion Arc(Vector3 from, Vector3 to)
     {
         from = Vector3.Normalize(from);
         to = Vector3.Normalize(to);
@@ -288,7 +292,7 @@ public sealed partial class AnimationRetargeter
         {
             var parent = source.Parents[i];
             sources[i] = parent < 0 ? from[i] : from[i].AddParent(sources[parent]);
-            moved[i] = from.Driven[i] || (parent >= 0 && moved[parent]);
+            moved[i] = from.Driven[i] || posed[i] || (parent >= 0 && moved[parent]);
         }
 
         for (var i = 0; i < map.Length; i++)

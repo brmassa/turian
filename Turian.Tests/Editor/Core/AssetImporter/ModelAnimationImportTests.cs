@@ -145,6 +145,58 @@ public sealed class ModelAnimationImportTests : IDisposable
         Assert.Null(PrefabOf(importer, path).GetComponent<AnimatorComponent>()!.Clip);
     }
 
+    /// <summary>The bone map and reference pose of the meta file reach the skeleton on reimport.</summary>
+    [Fact]
+    public void Gltf_BoneMapAndReferencePoseComeFromTheMeta()
+    {
+        var importer = new GltfModelImporter();
+        var path = Glb();
+        var meta = (ModelImportAsset)importer.CreateAsset(path);
+        var unchanged = AssetImporter.ImportSettingsOf(meta);
+        meta.ImportSettings.BoneMap =
+        [
+            new() { Bone = HumanoidBone.Hips, Node = "Root" },
+            new() { Bone = HumanoidBone.Head, Node = "gone" },
+        ];
+        var reference = Guid.NewGuid();
+        meta.ImportSettings.ReferencePose = new AssetReference<SkeletonAsset>(reference);
+        var changed = AssetImporter.ImportSettingsOf(meta);
+        File.WriteAllText($"{path}.meta", Serializer.Serialize(meta));
+
+        var loaded = ((ModelImportAsset)Asset.Load($"{path}.meta")!).ImportSettings;
+        var skeleton = Children(importer, path).OfType<SkeletonAsset>().Single();
+
+        Assert.NotEqual(unchanged, changed);
+        Assert.Equal(["Root", "gone"], loaded.BoneMap.Select(static item => item.Node));
+        Assert.Equal(reference, skeleton.ReferencePose!.AssetId);
+        // Two joints are not a whole humanoid, with or without the map.
+        Assert.Empty(skeleton.Humanoid);
+    }
+
+    /// <summary>A bone map that completes a rig makes the reimported skeleton humanoid.</summary>
+    [Fact]
+    public void Skeleton_BoneMapChangesHumanoid()
+    {
+        var (names, parents) = AnimationTestRigs.Tree("0:a 1:b 2:c 2:d 3:e 4:f 2:g 3:h 4:i 1:j 2:k 3:l 1:m 2:n 3:o");
+        var path = Path.Combine(folder, "rig.glb");
+        List<Transform> rest = [.. names.Select(static _ => Transform.Identity)];
+        SkeletonAsset Build() =>
+            ModelAnimationAssets.Skeleton(modelId, path, [.. names], [.. parents], rest);
+        Assert.Empty(Build().Humanoid);
+        var meta = new ModelImportAsset();
+        meta.ImportSettings.BoneMap =
+        [
+            .. HumanoidMapper.Required.Zip(names, static (bone, node) =>
+                new HumanoidBoneOverride { Bone = bone, Node = node }),
+        ];
+        File.WriteAllText($"{path}.meta", Serializer.Serialize(meta));
+
+        var humanoid = Build().Humanoid;
+
+        Assert.Equal(1, humanoid[(int)HumanoidBone.Spine]);
+        Assert.Equal(-1, humanoid[(int)HumanoidBone.Neck]);
+    }
+
     /// <summary>A rigged FBX yields a skeleton matching its prefab, a skin over its joints and a clip.</summary>
     [Fact]
     public void Fbx_SkeletonSkinClipAndPrefabAgree()

@@ -12,13 +12,48 @@ public partial class SkeletonAsset
     public static SkeletonAsset? Resolve(AssetDatabase database, Guid assetId)
     {
         ArgumentNullException.ThrowIfNull(database);
-        return AnimationAssetCache.Of(database).Resolve(database, assetId, static stream =>
+        return AnimationAssetCache.Of(database).Resolve(database, assetId, stream =>
         {
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            var skeleton = Serializer.LoadData<SkeletonAsset>(reader.ReadToEnd());
-            skeleton?.Validate();
+            var skeleton = Read(stream);
+            skeleton?.ApplyReferencePose(database, assetId);
             return skeleton;
         });
+    }
+
+    static SkeletonAsset? Read(Stream stream)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var skeleton = Serializer.LoadData<SkeletonAsset>(reader.ReadToEnd());
+        skeleton?.Validate();
+        return skeleton;
+    }
+
+    // The other skeleton is read for its own rest only, so references cannot chain or cycle.
+    void ApplyReferencePose(AssetDatabase database, Guid assetId)
+    {
+        if (ReferencePose is not { AssetId: var id } || id == Guid.Empty || id == assetId)
+        {
+            return;
+        }
+
+        try
+        {
+            if (database.TryGetAssetProvider(id, out var provider) && provider is not null)
+            {
+                using var stream = provider.GetAssetStream();
+                if (Read(stream) is { } reference)
+                {
+                    PoseRest = AnimationRetargeter.ReferenceRest(this, reference);
+                    return;
+                }
+            }
+
+            Log.Logger.LogWarning("The reference pose {Reference} of skeleton {AssetId} is missing", id, assetId);
+        }
+        catch (Exception ex)
+        {
+            Log.Logger.LogWarning(ex, "Failed to read the reference pose {Reference} of skeleton {AssetId}", id, assetId);
+        }
     }
 
     void Validate()

@@ -33,6 +33,9 @@ public readonly record struct RenderFrameStats
     /// <summary>Standard submeshes submitted and rejected by CPU frustum culling.</summary>
     public RenderCullingStats Submeshes { get; init; }
 
+    /// <summary>GPU time of the lighting phases, or <c>null</c> without GPU timestamps.</summary>
+    public RenderGpuTimings? Gpu { get; init; }
+
     /// <summary>Whether submitted commands can be rejected by the GPU visibility pass.</summary>
     public bool Indirect { get; init; }
 }

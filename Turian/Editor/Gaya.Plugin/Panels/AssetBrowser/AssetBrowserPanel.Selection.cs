@@ -113,9 +113,22 @@ sealed partial class AssetBrowserPanel
     AssetEntry? Selected =>
         state.SelectedId is { } id ? byPath.GetValueOrDefault(id) : null;
 
-    IReadOnlyList<AssetEntry> SelectedEntries =>
-        [.. state.SelectedIds.Select(id => byPath.GetValueOrDefault(id))
-            .OfType<AssetEntry>()];
+    IReadOnlyList<AssetEntry> SelectedEntries
+    {
+        get
+        {
+            if (!ReferenceEquals(state.SelectedIds, selectedEntriesIds))
+            {
+                selectedEntriesIds = state.SelectedIds;
+                selectedEntries = [.. selectedEntriesIds.Select(id => byPath.GetValueOrDefault(id)).OfType<AssetEntry>()];
+            }
+
+            return selectedEntries;
+        }
+    }
+
+    IReadOnlyList<string>? selectedEntriesIds;
+    IReadOnlyList<AssetEntry> selectedEntries = [];
 
     void InspectSelection()
     {

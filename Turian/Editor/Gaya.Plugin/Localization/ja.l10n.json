@@ -239,6 +239,11 @@
             "state": "translated"
         },
         {
+            "key": "Ambient occlusion",
+            "source": "Ambient occlusion",
+            "translation": "アンビエントオクルージョン"
+        },
+        {
             "key": "An editor plugin of {Assembly} failed to deactivate",
             "source": "An editor plugin of {Assembly} failed to deactivate",
             "translation": "{Assembly}のエディタープラグインを無効化できませんでした",
@@ -529,6 +534,11 @@
             "state": "translated"
         },
         {
+            "key": "Automatic ({0})",
+            "source": "Automatic ({0})",
+            "translation": "自動（{0}）"
+        },
+        {
             "key": "Available",
             "source": "Available",
             "translation": "利用可能",
@@ -607,6 +617,16 @@
             "source": "Blog",
             "translation": "ブログ",
             "state": "translated"
+        },
+        {
+            "key": "Body",
+            "source": "Body",
+            "translation": "胴体"
+        },
+        {
+            "key": "Bone Map",
+            "source": "Bone Map",
+            "translation": "ボーンマップ"
         },
         {
             "key": "Brick",
@@ -953,6 +973,11 @@
             "source": "Checking {FileCount} asset files in {FolderPath}",
             "translation": "{FolderPath}内のアセットファイル{FileCount}件を確認中",
             "state": "translated"
+        },
+        {
+            "key": "Chest",
+            "source": "Chest",
+            "translation": "胸"
         },
         {
             "key": "Choose a new filename.",
@@ -1607,6 +1632,11 @@
             "state": "translated"
         },
         {
+            "key": "Debug view",
+            "source": "Debug view",
+            "translation": "デバッグ表示"
+        },
+        {
             "key": "Declared by the project, but its source could not be resolved.",
             "source": "Declared by the project, but its source could not be resolved.",
             "translation": "プロジェクトで宣言されていますが、ソースを解決できませんでした。",
@@ -2041,6 +2071,11 @@
             "state": "translated"
         },
         {
+            "key": "Foot",
+            "source": "Foot",
+            "translation": "足"
+        },
+        {
             "key": "Gaya starting",
             "source": "Gaya starting",
             "translation": "Gayaを起動中",
@@ -2059,16 +2094,141 @@
             "state": "translated"
         },
         {
+            "key": "Hand",
+            "source": "Hand",
+            "translation": "手"
+        },
+        {
+            "key": "Head",
+            "source": "Head",
+            "translation": "頭"
+        },
+        {
+            "key": "Hips",
+            "source": "Hips",
+            "translation": "腰"
+        },
+        {
+            "key": "Index finger",
+            "source": "Index finger",
+            "translation": "人差し指"
+        },
+        {
+            "key": "Irradiance",
+            "source": "Irradiance",
+            "translation": "放射照度"
+        },
+        {
+            "key": "Left arm",
+            "source": "Left arm",
+            "translation": "左腕"
+        },
+        {
+            "key": "Left fingers",
+            "source": "Left fingers",
+            "translation": "左手の指"
+        },
+        {
+            "key": "Left leg",
+            "source": "Left leg",
+            "translation": "左脚"
+        },
+        {
             "key": "Listing the files of {Folder} failed",
             "source": "Listing the files of {Folder} failed",
             "translation": "{Folder}のファイル一覧の取得に失敗しました",
             "state": "translated"
         },
         {
+            "key": "Little finger",
+            "source": "Little finger",
+            "translation": "小指"
+        },
+        {
+            "key": "Lower arm",
+            "source": "Lower arm",
+            "translation": "前腕"
+        },
+        {
+            "key": "Lower leg",
+            "source": "Lower leg",
+            "translation": "すね"
+        },
+        {
+            "key": "Middle finger",
+            "source": "Middle finger",
+            "translation": "中指"
+        },
+        {
+            "key": "Neck",
+            "source": "Neck",
+            "translation": "首"
+        },
+        {
+            "key": "Normals",
+            "source": "Normals",
+            "translation": "法線"
+        },
+        {
+            "key": "Not a humanoid: required body parts are missing.",
+            "source": "Not a humanoid: required body parts are missing.",
+            "translation": "ヒューマノイドではありません: 必須の部位が不足しています。"
+        },
+        {
             "key": "Opening {Path} failed",
             "source": "Opening {Path} failed",
             "translation": "{Path}を開けませんでした",
             "state": "translated"
+        },
+        {
+            "key": "Reference Pose",
+            "source": "Reference Pose",
+            "translation": "参照ポーズ"
+        },
+        {
+            "key": "Reflections",
+            "source": "Reflections",
+            "translation": "反射"
+        },
+        {
+            "key": "Right arm",
+            "source": "Right arm",
+            "translation": "右腕"
+        },
+        {
+            "key": "Right fingers",
+            "source": "Right fingers",
+            "translation": "右手の指"
+        },
+        {
+            "key": "Right leg",
+            "source": "Right leg",
+            "translation": "右脚"
+        },
+        {
+            "key": "Ring finger",
+            "source": "Ring finger",
+            "translation": "薬指"
+        },
+        {
+            "key": "Select one imported model with a skeleton to map its bones.",
+            "source": "Select one imported model with a skeleton to map its bones.",
+            "translation": "ボーンを割り当てるには、スケルトンを持つインポート済みモデルを1つ選択してください。"
+        },
+        {
+            "key": "Shadow cascades",
+            "source": "Shadow cascades",
+            "translation": "シャドウカスケード"
+        },
+        {
+            "key": "Shoulder",
+            "source": "Shoulder",
+            "translation": "肩"
+        },
+        {
+            "key": "Spine",
+            "source": "Spine",
+            "translation": "脊椎"
         },
         {
             "key": "Text size",
@@ -6085,6 +6245,11 @@
             "state": "translated"
         },
         {
+            "key": "This model is a whole humanoid.",
+            "source": "This model is a whole humanoid.",
+            "translation": "このモデルは完全なヒューマノイドです。"
+        },
+        {
             "key": "This preset has no orientation.",
             "source": "This preset has no orientation.",
             "translation": "このプリセットには向きがありません。",
@@ -6097,6 +6262,11 @@
             "state": "translated"
         },
         {
+            "key": "Thumb",
+            "source": "Thumb",
+            "translation": "親指"
+        },
+        {
             "key": "Time Settings",
             "source": "Time Settings",
             "translation": "時間設定",
@@ -6107,6 +6277,11 @@
             "source": "Timestamp: {0}",
             "translation": "タイムスタンプ: {0}",
             "state": "translated"
+        },
+        {
+            "key": "Toes",
+            "source": "Toes",
+            "translation": "つま先"
         },
         {
             "key": "Toggle lock",
@@ -6343,6 +6518,21 @@
             "source": "Upgraded the project from Turian {Previous} to {Current}",
             "translation": "プロジェクトをTurian {Previous}から{Current}にアップグレードしました",
             "state": "translated"
+        },
+        {
+            "key": "Upper arm",
+            "source": "Upper arm",
+            "translation": "上腕"
+        },
+        {
+            "key": "Upper chest",
+            "source": "Upper chest",
+            "translation": "胸上部"
+        },
+        {
+            "key": "Upper leg",
+            "source": "Upper leg",
+            "translation": "太もも"
         },
         {
             "key": "Upstream",
@@ -6874,6 +7064,11 @@
             "source": "{0, plural, one {Remove # Old Download} other {Remove # Old Downloads}}",
             "translation": "{0, plural, other {古いダウンロードを#件削除}}",
             "state": "translated"
+        },
+        {
+            "key": "{0} (missing)",
+            "source": "{0} (missing)",
+            "translation": "{0}（不足）"
         },
         {
             "key": "{0} / {1} s",

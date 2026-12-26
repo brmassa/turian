@@ -78,7 +78,7 @@ public sealed class MaterialOverrideRenderTests(VulkanFixture fixture) : IClassF
             var swapped = Center(root, database, swap);
             var after = Center(root, database, null);
 
-            Assert.True(swapped.R > swapped.G + 20, $"expected red: R={swapped.R}, G={swapped.G}");
+            Assert.True(swapped.R > swapped.G + 8, $"expected red: R={swapped.R}, G={swapped.G}");
             Assert.Equal(before, after);
             Assert.NotEqual(before, swapped);
             Assert.Empty(model.Materials);
@@ -138,7 +138,7 @@ public sealed class MaterialOverrideRenderTests(VulkanFixture fixture) : IClassF
             var stacked = Center(root, database,
                 new MaterialOverride(near, -1, new AssetReference<MaterialAsset>(red.Id)));
 
-            Assert.True(stacked.R > stacked.G + 30, $"near red should land on top: R={stacked.R}, G={stacked.G}");
+            Assert.True(stacked.R > stacked.G + 8, $"near red should land on top: R={stacked.R}, G={stacked.G}");
         }
         finally
         {

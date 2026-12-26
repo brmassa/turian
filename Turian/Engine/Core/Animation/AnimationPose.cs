@@ -2,7 +2,7 @@ namespace Turian.Engine.Core;
 
 /// <summary>The local transform of every node of a skeleton, kept in arrays so it can be reused each frame.</summary>
 [PublicAPI]
-public sealed class AnimationPose
+public sealed partial class AnimationPose
 {
     float[]? totals;
     float[]? morphTotals;

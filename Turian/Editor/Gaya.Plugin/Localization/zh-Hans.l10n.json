@@ -239,6 +239,11 @@
             "state": "translated"
         },
         {
+            "key": "Ambient occlusion",
+            "source": "Ambient occlusion",
+            "translation": "环境光遮蔽"
+        },
+        {
             "key": "An editor plugin of {Assembly} failed to deactivate",
             "source": "An editor plugin of {Assembly} failed to deactivate",
             "translation": "程序集 {Assembly} 中的编辑器插件停用失败",
@@ -529,6 +534,11 @@
             "state": "translated"
         },
         {
+            "key": "Automatic ({0})",
+            "source": "Automatic ({0})",
+            "translation": "自动（{0}）"
+        },
+        {
             "key": "Available",
             "source": "Available",
             "translation": "可用",
@@ -607,6 +617,16 @@
             "source": "Blog",
             "translation": "博客",
             "state": "translated"
+        },
+        {
+            "key": "Body",
+            "source": "Body",
+            "translation": "躯干"
+        },
+        {
+            "key": "Bone Map",
+            "source": "Bone Map",
+            "translation": "骨骼映射"
         },
         {
             "key": "Brick",
@@ -953,6 +973,11 @@
             "source": "Checking {FileCount} asset files in {FolderPath}",
             "translation": "正在检查 {FolderPath} 中的 {FileCount} 个资源文件",
             "state": "translated"
+        },
+        {
+            "key": "Chest",
+            "source": "Chest",
+            "translation": "胸部"
         },
         {
             "key": "Choose a new filename.",
@@ -1607,6 +1632,11 @@
             "state": "translated"
         },
         {
+            "key": "Debug view",
+            "source": "Debug view",
+            "translation": "调试视图"
+        },
+        {
             "key": "Declared by the project, but its source could not be resolved.",
             "source": "Declared by the project, but its source could not be resolved.",
             "translation": "项目中已声明此项，但无法解析其来源。",
@@ -2041,6 +2071,11 @@
             "state": "translated"
         },
         {
+            "key": "Foot",
+            "source": "Foot",
+            "translation": "脚"
+        },
+        {
             "key": "Gaya starting",
             "source": "Gaya starting",
             "translation": "Gaya 正在启动",
@@ -2059,16 +2094,141 @@
             "state": "translated"
         },
         {
+            "key": "Hand",
+            "source": "Hand",
+            "translation": "手"
+        },
+        {
+            "key": "Head",
+            "source": "Head",
+            "translation": "头部"
+        },
+        {
+            "key": "Hips",
+            "source": "Hips",
+            "translation": "臀部"
+        },
+        {
+            "key": "Index finger",
+            "source": "Index finger",
+            "translation": "食指"
+        },
+        {
+            "key": "Irradiance",
+            "source": "Irradiance",
+            "translation": "辐照度"
+        },
+        {
+            "key": "Left arm",
+            "source": "Left arm",
+            "translation": "左臂"
+        },
+        {
+            "key": "Left fingers",
+            "source": "Left fingers",
+            "translation": "左手手指"
+        },
+        {
+            "key": "Left leg",
+            "source": "Left leg",
+            "translation": "左腿"
+        },
+        {
             "key": "Listing the files of {Folder} failed",
             "source": "Listing the files of {Folder} failed",
             "translation": "列出 {Folder} 的文件失败",
             "state": "translated"
         },
         {
+            "key": "Little finger",
+            "source": "Little finger",
+            "translation": "小指"
+        },
+        {
+            "key": "Lower arm",
+            "source": "Lower arm",
+            "translation": "前臂"
+        },
+        {
+            "key": "Lower leg",
+            "source": "Lower leg",
+            "translation": "小腿"
+        },
+        {
+            "key": "Middle finger",
+            "source": "Middle finger",
+            "translation": "中指"
+        },
+        {
+            "key": "Neck",
+            "source": "Neck",
+            "translation": "颈部"
+        },
+        {
+            "key": "Normals",
+            "source": "Normals",
+            "translation": "法线"
+        },
+        {
+            "key": "Not a humanoid: required body parts are missing.",
+            "source": "Not a humanoid: required body parts are missing.",
+            "translation": "不是人形：缺少必需的身体部位。"
+        },
+        {
             "key": "Opening {Path} failed",
             "source": "Opening {Path} failed",
             "translation": "打开 {Path} 失败",
             "state": "translated"
+        },
+        {
+            "key": "Reference Pose",
+            "source": "Reference Pose",
+            "translation": "参考姿势"
+        },
+        {
+            "key": "Reflections",
+            "source": "Reflections",
+            "translation": "反射"
+        },
+        {
+            "key": "Right arm",
+            "source": "Right arm",
+            "translation": "右臂"
+        },
+        {
+            "key": "Right fingers",
+            "source": "Right fingers",
+            "translation": "右手手指"
+        },
+        {
+            "key": "Right leg",
+            "source": "Right leg",
+            "translation": "右腿"
+        },
+        {
+            "key": "Ring finger",
+            "source": "Ring finger",
+            "translation": "无名指"
+        },
+        {
+            "key": "Select one imported model with a skeleton to map its bones.",
+            "source": "Select one imported model with a skeleton to map its bones.",
+            "translation": "请选择一个带骨架的已导入模型来映射骨骼。"
+        },
+        {
+            "key": "Shadow cascades",
+            "source": "Shadow cascades",
+            "translation": "阴影级联"
+        },
+        {
+            "key": "Shoulder",
+            "source": "Shoulder",
+            "translation": "肩"
+        },
+        {
+            "key": "Spine",
+            "source": "Spine",
+            "translation": "脊柱"
         },
         {
             "key": "Text size",
@@ -6085,6 +6245,11 @@
             "state": "translated"
         },
         {
+            "key": "This model is a whole humanoid.",
+            "source": "This model is a whole humanoid.",
+            "translation": "此模型是完整的人形。"
+        },
+        {
             "key": "This preset has no orientation.",
             "source": "This preset has no orientation.",
             "translation": "此预设没有方向。",
@@ -6097,6 +6262,11 @@
             "state": "translated"
         },
         {
+            "key": "Thumb",
+            "source": "Thumb",
+            "translation": "拇指"
+        },
+        {
             "key": "Time Settings",
             "source": "Time Settings",
             "translation": "时间设置",
@@ -6107,6 +6277,11 @@
             "source": "Timestamp: {0}",
             "translation": "时间戳：{0}",
             "state": "translated"
+        },
+        {
+            "key": "Toes",
+            "source": "Toes",
+            "translation": "脚趾"
         },
         {
             "key": "Toggle lock",
@@ -6343,6 +6518,21 @@
             "source": "Upgraded the project from Turian {Previous} to {Current}",
             "translation": "已将项目从 Turian {Previous} 升级到 {Current}",
             "state": "translated"
+        },
+        {
+            "key": "Upper arm",
+            "source": "Upper arm",
+            "translation": "上臂"
+        },
+        {
+            "key": "Upper chest",
+            "source": "Upper chest",
+            "translation": "上胸部"
+        },
+        {
+            "key": "Upper leg",
+            "source": "Upper leg",
+            "translation": "大腿"
         },
         {
             "key": "Upstream",
@@ -6874,6 +7064,11 @@
             "source": "{0, plural, one {Remove # Old Download} other {Remove # Old Downloads}}",
             "translation": "{0, plural, other {移除 # 个旧下载}}",
             "state": "translated"
+        },
+        {
+            "key": "{0} (missing)",
+            "source": "{0} (missing)",
+            "translation": "{0}（缺失）"
         },
         {
             "key": "{0} / {1} s",

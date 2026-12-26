@@ -34,24 +34,22 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
     DescriptorSetLayout globalSetLayout = null!;
     DescriptorSet[] globalDescriptorSets = null!;
     readonly List<IRenderSystem> renderSystems = [];
-    StandardRenderSystem standardSystem = null!;
+    SceneRenderer scene = null!;
     WorldUiRenderSystem worldUiSystem = null!;
     OverlayRenderSystem overlayUiSystem = null!;
-    DecalPass decalPass = null!;
-    readonly List<DecalDraw> decals = [];
 
     /// <summary>Gets the submitted and culled submesh counts from the runtime's latest frame.</summary>
-    public RenderCullingStats CullingStats => standardSystem.CullingStats;
+    public RenderCullingStats CullingStats => scene.Standard.CullingStats;
 
     /// <summary>Enables the optional GPU visibility Brick for the runtime view.</summary>
     public bool UseOcclusionCulling
     {
-        get => standardSystem.UseOcclusionCulling;
-        set => standardSystem.UseOcclusionCulling = value;
+        get => scene.Standard.UseOcclusionCulling;
+        set => scene.Standard.UseOcclusionCulling = value;
     }
 
     /// <summary>Gets counts from the latest completed visibility frame slot.</summary>
-    public RenderCullingStats OcclusionStats => standardSystem.OcclusionStats;
+    public RenderCullingStats OcclusionStats => scene.Standard.OcclusionStats;
     DescriptorPool globalPool = null!;
 
     /// <summary>
@@ -87,8 +85,9 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
         InitializeUboBuffers(frames);
         InitializeTestBuffer();
         InitializeGlobalSetLayout(frames);
+        scene = new SceneRenderer(vulkan, assets, globalSetLayout, Renderer.SwapChainRenderPass,
+            SwapChain.MaxFramesInFlight);
         InitializeRenderSystems();
-        decalPass = new DecalPass(vulkan, globalSetLayout.GetDescriptorSetLayout(), SwapChain.MaxFramesInFlight);
     }
 
     /// <summary>
@@ -107,7 +106,7 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
             return;
         }
         var target = RenderStatisticsTargets.Find(node);
-        standardSystem.CollectStatistics = target is not null;
+        scene.Standard.CollectStatistics = target is not null;
         var measurement = new RenderFrameMeasurement(target is not null);
         var swapChain = Renderer.SwapChain;
         var quads = WorldUiSource?.Invoke(new WorldUiFrame(camera, swapChain.Width, swapChain.Height, (float)deltaTime));
@@ -127,7 +126,7 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
             worldUiSystem.Quads.AddRange(quads);
         }
         RenderFrame(commandBuffer.Value, deltaTime, camera, node);
-        RenderStatisticsTargets.Record(target, measurement.Complete(standardSystem.FrameStats));
+        RenderStatisticsTargets.Record(target, measurement.Complete(scene.Standard.FrameStats));
     }
 
     void RenderFrame(CommandBuffer commandBuffer, double deltaTime, ICamera camera, Node node)
@@ -145,56 +144,38 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
             ViewportHeight = Renderer.SwapChain.Height,
         };
 
-        ubos[frameIndex].Update(
+        var ubo = ubos[frameIndex];
+        ubo.Update(
             camera.GetProjectionMatrix(),
             camera.GetViewMatrix(),
             new Vector4(camera.Front, 0)
         );
-        PrepareSystems(ubos[frameIndex]);
-        uboBuffers[frameIndex].WriteBytesToBuffer(ubos[frameIndex].AsBytes());
+        // Gathering fills the light slots, so it runs before the upload or lights reach the GPU late.
+        scene.Prepare(frameInfo, ubo);
+        PrepareSystems(ubo);
+        uboBuffers[frameIndex].WriteBytesToBuffer(ubo.AsBytes());
         RecordBeforeRenderPass();
 
-        Renderer.BeginSwapChainRenderPass(commandBuffer, CameraBackground(camera));
+        var swapChain = Renderer.SwapChain;
+        var image = Renderer.ImageIndex;
+        scene.RecordScene(frameInfo, swapChain.GetDepthImages()[image], swapChain.GetDepthImageViews()[image]);
+
+        var background = CameraBackground(camera);
+        Renderer.BeginSwapChainRenderPass(commandBuffer, background);
+        scene.RecordComposite(commandBuffer, background ?? Renderer.DefaultClearColor);
         if (OnRender is not null)
         {
             OnRender(frameInfo, ref ubos[frameIndex]);
         }
 
         Renderer.EndSwapChainRenderPass(commandBuffer);
-        RecordDecals(commandBuffer, camera, frameIndex);
-
         Renderer.EndFrame();
-    }
-
-    // Decals blend over the finished scene, so they run after the swap chain pass, which resolves into the presented image.
-    void RecordDecals(CommandBuffer commandBuffer, ICamera camera, int frameIndex)
-    {
-        standardSystem.CollectDecals(decals);
-        if (decals.Count == 0)
-        {
-            return;
-        }
-
-        var swapChain = Renderer.SwapChain;
-        var image = Renderer.ImageIndex;
-        var target = new DecalTarget(
-            swapChain.GetSwapChainImageViews()[image],
-            swapChain.SwapChainImageFormat,
-            ImageLayout.PresentSrcKhr,
-            swapChain.SwapChainExtent,
-            swapChain.GetDepthImageViews()[image],
-            swapChain.SwapChainDepthFormat,
-            vulkan.Device.MsaaSamples,
-            frameIndex);
-        var viewProjection = Matrix4x4.Multiply(camera.GetViewMatrix(), camera.GetProjectionMatrix());
-        decalPass.Record(commandBuffer, target, globalDescriptorSets[frameIndex], viewProjection, decals);
     }
 
     /// <summary>Uses an authored camera background when the camera exposes one.</summary>
     internal static Vector4? CameraBackground(ICamera camera) =>
         camera is CameraComponent component ? (Vector4)component.BackgroundColor : null;
 
-    // Gathering fills the light slots, so it runs before the upload or lights reach the GPU late.
     void PrepareSystems(GlobalUbo ubo)
     {
         foreach (var system in renderSystems)
@@ -217,8 +198,9 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
     public void Dispose()
     {
         Renderer.RenderPassChanged -= RebuildRenderSystems;
-        decalPass.Dispose();
+        // Disposing the renderer waits for the device, so the scene's resources are idle after it.
         Renderer.Dispose();
+        scene.Dispose();
         globalSetLayout.Dispose();
         globalPool.Dispose();
         sboMeshTestBuffer.Dispose();
@@ -241,11 +223,10 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
     // Pipelines are built against the swap chain's render pass, so a new image or depth format needs new ones.
     void RebuildRenderSystems()
     {
-        var occlusion = UseOcclusionCulling;
         var overlay = OverlayTexture;
         DisposeRenderSystems();
+        scene.SetHostPass(Renderer.SwapChainRenderPass);
         InitializeRenderSystems();
-        UseOcclusionCulling = occlusion;
         OverlayTexture = overlay;
     }
 
@@ -290,13 +271,6 @@ public class RendererManager(ISurfaceHost surfaceHost, Vulkan vulkan, AssetDatab
 
     void InitializeRenderSystems()
     {
-        standardSystem = new StandardRenderSystem(
-                vulkan,
-                assets,
-                Renderer.SwapChainRenderPass,
-                globalSetLayout.GetDescriptorSetLayout()
-            );
-        renderSystems.Add(standardSystem);
         renderSystems.Add(
             new MeshRenderSystem(
                 vulkan,

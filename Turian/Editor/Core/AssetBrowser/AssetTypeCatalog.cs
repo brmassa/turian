@@ -131,7 +131,7 @@ public sealed partial class AssetTypeCatalog
         new(AssetTypeIds.Material, L("Material"), [".material"], AssetActivation.Inspect, EditorIcons.Material),
         new(AssetTypeIds.DataAsset, L("Data Asset"), [".dataasset", ".asset", ".data"], AssetActivation.Inspect,
             EditorIcons.Data),
-        new(AssetTypeIds.Texture, L("Texture"), [".png", ".jpg", ".jpeg", ".tga", ".bmp", ".gif", ".webp", ".dds"],
+        new(AssetTypeIds.Texture, L("Texture"), [".png", ".jpg", ".jpeg", ".tga", ".bmp", ".gif", ".webp", ".dds", ".hdr"],
             AssetActivation.ExternalProgram, EditorIcons.Image),
         new(AssetTypeIds.Model, L("Model"), [".obj", ".fbx", ".gltf", ".glb", ".dae", ".blend"],
             AssetActivation.ExternalProgram, EditorIcons.Model),

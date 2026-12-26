@@ -1,8 +1,17 @@
 namespace Turian.Engine.Core;
 
 /// <summary>A submesh candidate supplied to an optional GPU visibility pass in final draw order.</summary>
+/// <param name="Model">The model that holds the submesh.</param>
+/// <param name="SubMesh">The submesh index within <paramref name="Model"/>.</param>
+/// <param name="ModelMatrix">The world matrix.</param>
+/// <param name="WorldBounds">The world-space bounds, empty when unknown.</param>
+/// <param name="Occludes">
+/// Whether the submesh hides what is behind it exactly as its triangles do. Blended, masked and program-shaded surfaces
+/// do not, but they can still be hidden.
+/// </param>
 [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-public readonly record struct OcclusionDraw(VulkanModel Model, int SubMesh, Matrix4x4 ModelMatrix, Bounds WorldBounds);
+public readonly record struct OcclusionDraw(VulkanModel Model, int SubMesh, Matrix4x4 ModelMatrix, Bounds WorldBounds,
+    bool Occludes = true);
 
 /// <summary>Records visibility work before the color pass and supplies GPU-written indirect draw commands.</summary>
 public interface IOcclusionCuller : IDisposable

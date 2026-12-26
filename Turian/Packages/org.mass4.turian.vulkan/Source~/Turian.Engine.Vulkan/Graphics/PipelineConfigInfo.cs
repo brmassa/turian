@@ -60,6 +60,12 @@ public struct PipelineConfigInfo
     /// </summary>
     public RenderPass RenderPass; // no default to be set
 
+    /// <summary>The colour format drawn to with dynamic rendering, when <see cref="RenderPass"/> is unset.</summary>
+    public Format ColorFormat;
+
+    /// <summary>The depth format tested with dynamic rendering, when <see cref="RenderPass"/> is unset.</summary>
+    public Format DepthFormat;
+
     /// <summary>
     /// The subpass index.
     /// </summary>

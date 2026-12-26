@@ -85,24 +85,40 @@ public sealed class SceneViewerService : IDisposable
     Buffer uboBuffer = null!;
     Buffer sboBuffer = null!;
     SboMeshTest sboMeshTest = new();
-    StandardRenderSystem standardSystem = null!;
+    SceneRenderer scene = null!;
     IRenderSystem meshSystem = null!;
     GizmoRenderSystem gizmoSystem = null!;
     WorldUiRenderSystem worldUiSystem = null!;
     WorldGraphicsRenderSystem worldGraphicsSystem = null!;
     OverlayRenderSystem overlayUiSystem = null!;
-    DecalPass decalPass = null!;
-    readonly List<DecalDraw> decals = [];
+
+    /// <summary>The shadow map layers this viewer's latest frame had to draw.</summary>
+    internal int ShadowLayersDrawn => scene.Standard.ShadowLayersDrawn;
 
     /// <summary>Gets the submitted and culled submesh counts from this viewer's latest frame.</summary>
-    public RenderCullingStats CullingStats => standardSystem.CullingStats;
+    public RenderCullingStats CullingStats => scene.Standard.CullingStats;
 
     /// <summary>Enables CPU scopes, rendering-thread allocation accounting and standard geometry counters.</summary>
     public bool CollectStatistics
     {
-        get => standardSystem.CollectStatistics;
-        set => standardSystem.CollectStatistics = value;
+        get => scene.Standard.CollectStatistics;
+        set => scene.Standard.CollectStatistics = value;
     }
+
+    /// <summary>The lighting term this view shows instead of the lit result.</summary>
+    public LightingDebugView DebugView
+    {
+        get => scene.DebugView;
+        set => scene.DebugView = value;
+    }
+
+    /// <summary>The named GPU phases of the last timed frame.</summary>
+    internal ReadOnlySpan<GpuPassTiming> GpuPasses =>
+#if !TURIAN_NO_CPU_MARKERS
+        frameTarget.GpuPasses;
+#else
+        [];
+#endif
 
     /// <summary>Allows the active profiler to inspect GPU submissions from this viewer.</summary>
     public bool CaptureGpuSubmissions { get; set; }
@@ -113,28 +129,28 @@ public sealed class SceneViewerService : IDisposable
     /// <summary>Enables the optional visibility Brick for this view.</summary>
     public bool UseOcclusionCulling
     {
-        get => standardSystem.UseOcclusionCulling;
-        set => standardSystem.UseOcclusionCulling = value;
+        get => scene.Standard.UseOcclusionCulling;
+        set => scene.Standard.UseOcclusionCulling = value;
     }
 
     /// <summary>The factory to use for this view, or null to discover a loaded Brick.</summary>
     public IOcclusionCullingFactory? OcclusionCullingFactory
     {
-        get => standardSystem.OcclusionCullingFactory;
-        set => standardSystem.OcclusionCullingFactory = value;
+        get => scene.Standard.OcclusionCullingFactory;
+        set => scene.Standard.OcclusionCullingFactory = value;
     }
 
     /// <summary>Visibility counts from the last completed frame slot.</summary>
-    public RenderCullingStats OcclusionStats => standardSystem.OcclusionStats;
+    public RenderCullingStats OcclusionStats => scene.Standard.OcclusionStats;
 
     /// <summary>Bytes allocated for optional visibility resources.</summary>
-    public ulong OcclusionAllocatedBytes => standardSystem.OcclusionAllocatedBytes;
+    public ulong OcclusionAllocatedBytes => scene.Standard.OcclusionAllocatedBytes;
 
     /// <summary>Gets or sets whether this viewer rejects submeshes outside its camera frustum.</summary>
     public bool UseFrustumCulling
     {
-        get => standardSystem.UseFrustumCulling;
-        set => standardSystem.UseFrustumCulling = value;
+        get => scene.Standard.UseFrustumCulling;
+        set => scene.Standard.UseFrustumCulling = value;
     }
 
     /// <summary>
@@ -233,7 +249,7 @@ public sealed class SceneViewerService : IDisposable
             return;
         }
 
-        var cmd = frameTarget.BeginFrame(CaptureGpuSubmissions);
+        var cmd = frameTarget.BeginFrame(CaptureGpuSubmissions, CollectStatistics);
         if (cmd is null)
         {
             return;
@@ -264,10 +280,9 @@ public sealed class SceneViewerService : IDisposable
         using (Profiler.Sample("Render Preparation"))
 #endif
         {
-            standardSystem.Prepare(frameInfo, ubo);
+            scene.Prepare(frameInfo, ubo);
             worldGraphicsSystem.Prepare(frameInfo, ubo);
             uboBuffer.WriteBytesToBuffer(ubo.AsBytes());
-            standardSystem.RecordBeforeRenderPass(frameInfo);
         }
 
         measurement.BeginSubmission();
@@ -275,9 +290,11 @@ public sealed class SceneViewerService : IDisposable
         using (Profiler.Sample("Record and Submit"))
 #endif
         {
+            scene.RecordScene(frameInfo, frameTarget.DepthImage, frameTarget.DepthView,
+                frameTarget.ActiveTimings);
             frameTarget.BeginRenderPass(cmd.Value, ClearColor);
 
-            standardSystem.Render(frameInfo, ref ubo);
+            scene.RecordComposite(cmd.Value, ClearColor);
             meshSystem.Render(frameInfo, ref ubo);
             gizmoSystem.Render(frameInfo, ref ubo);
             worldGraphicsSystem.Render(frameInfo, ref ubo);
@@ -285,10 +302,13 @@ public sealed class SceneViewerService : IDisposable
             overlayUiSystem.Render(frameInfo, ref ubo);
 
             frameTarget.EndRenderPass(cmd.Value);
-            RecordDecals(cmd.Value, activeCamera);
             frameTarget.EndFrame();
         }
-        FrameStats = measurement.Complete(standardSystem.FrameStats);
+        FrameStats = measurement.Complete(scene.Standard.FrameStats);
+        if (CollectStatistics)
+        {
+            FrameStats = FrameStats with { Gpu = frameTarget.GpuTimings };
+        }
         FrameRendered = true;
     }
 
@@ -364,21 +384,13 @@ public sealed class SceneViewerService : IDisposable
         // Render systems bind to the render pass handle, which is recreated on resize.
         // Recreate them so their pipelines point to the new render pass. The overlay texture is
         // re-supplied by the caller each frame, so it is not carried across.
-        var useFrustumCulling = UseFrustumCulling;
-        var collectStatistics = CollectStatistics;
-        var useOcclusionCulling = UseOcclusionCulling;
-        var occlusionFactory = OcclusionCullingFactory;
-        standardSystem.Dispose();
+        scene.SetHostPass(frameTarget.RenderPass);
         meshSystem.Dispose();
         gizmoSystem.Dispose();
         worldUiSystem.Dispose();
         worldGraphicsSystem.Dispose();
         overlayUiSystem.Dispose();
         InitializeRenderSystems();
-        UseFrustumCulling = useFrustumCulling;
-        CollectStatistics = collectStatistics;
-        UseOcclusionCulling = useOcclusionCulling;
-        OcclusionCullingFactory = occlusionFactory;
     }
 
     /// <inheritdoc/>
@@ -386,13 +398,12 @@ public sealed class SceneViewerService : IDisposable
     {
         _ = vulkan.Vk.DeviceWaitIdle(vulkan.Device.VkDevice);
 
-        standardSystem.Dispose();
+        scene.Dispose();
         meshSystem.Dispose();
         gizmoSystem.Dispose();
         worldUiSystem.Dispose();
         worldGraphicsSystem.Dispose();
         overlayUiSystem.Dispose();
-        decalPass.Dispose();
         globalSetLayout.Dispose();
         globalPool.Dispose();
         uboBuffer.Dispose();
@@ -455,35 +466,11 @@ public sealed class SceneViewerService : IDisposable
             .WriteBuffer(0, uboBuffer.DescriptorInfo())
             .WriteBuffer(1, sboBuffer.DescriptorInfo())
             .Build(globalPool, globalSetLayout.GetDescriptorSetLayout(), ref globalDescriptorSet);
-        decalPass = new DecalPass(vulkan, globalSetLayout.GetDescriptorSetLayout(), 1);
-    }
-
-    // Decals blend over the finished scene, as on the swap chain, so the viewer shows what the game shows.
-    void RecordDecals(CommandBuffer cmd, ICamera camera)
-    {
-        standardSystem.CollectDecals(decals);
-        if (decals.Count == 0)
-        {
-            return;
-        }
-
-        var target = new DecalTarget(
-            frameTarget.ResolveColorView,
-            OffscreenFrameTarget.ColorFormat,
-            ImageLayout.ColorAttachmentOptimal,
-            new Extent2D(frameTarget.Width, frameTarget.Height),
-            frameTarget.DepthView,
-            vulkan.Device.FindDepthFormat(),
-            vulkan.Device.MsaaSamples,
-            0);
-        var viewProjection = Matrix4x4.Multiply(camera.GetViewMatrix(), camera.GetProjectionMatrix());
-        decalPass.Record(cmd, target, globalDescriptorSet, viewProjection, decals);
+        scene = new SceneRenderer(vulkan, assets, globalSetLayout, frameTarget.RenderPass, 1);
     }
 
     void InitializeRenderSystems()
     {
-        standardSystem = new StandardRenderSystem(
-            vulkan, assets, frameTarget.RenderPass, globalSetLayout.GetDescriptorSetLayout());
         meshSystem = new MeshRenderSystem(
             vulkan, frameTarget.RenderPass, globalSetLayout.GetDescriptorSetLayout());
         gizmoSystem = new GizmoRenderSystem(

@@ -16,6 +16,9 @@ public sealed class MaterialResource : IDisposable
     /// <summary>True when draws of this material are alpha-blended, so they use the transparent pipeline.</summary>
     public bool Blended { get; }
 
+    /// <summary>True when fragments below the material's alpha cutoff are discarded.</summary>
+    public bool Masked { get; }
+
     /// <summary>The baked surface program this material draws with, or null when it uses the standard shader.</summary>
     public SurfaceProgram? SurfaceProgram { get; }
 
@@ -40,8 +43,16 @@ public sealed class MaterialResource : IDisposable
         var normalAsset = material.NormalTexture?.Resolve(context.Assets);
 
         Blended = material.AlphaMode == AlphaMode.Blend;
+        Masked = material.AlphaMode == AlphaMode.Mask;
         SurfaceProgram = material.SurfaceProgram;
         SurfaceKey = SurfaceProgram is { } program ? HashProgram(program) : null;
+        if (SurfaceProgram is { Depth: null })
+        {
+            Log.Logger.LogWarning(
+                "The material {Material} has a shader graph program without a depth stage. Bake its graph again: "
+                + "older programs tone map their own colour and the scene is tone mapped once more.", material.Id);
+        }
+
         DecalProgram = material.DecalProgram;
         var uboData = new MaterialPbrUbo
         {
@@ -72,7 +83,8 @@ public sealed class MaterialResource : IDisposable
             unresolved: context.Defaults.Dielectric);
         var normal = normalAsset?.GetContent(context.Vulkan, context.Assets) ?? context.Defaults.FlatNormal;
         var occlusion = ResolveTexture(context, material.OcclusionTexture, context.Defaults.LinearWhite);
-        var emissive = ResolveTexture(context, material.EmissiveTexture, context.Defaults.Black);
+        var emissive = ResolveTexture(
+            context, material.EmissiveTexture, context.Defaults.White, unresolved: context.Defaults.Black);
 
         var writer = new DescriptorSetWriter(context.Vulkan.Vk, context.Vulkan.Device, context.SetLayout)
             .WriteBuffer(MaterialDescriptorContext.UboBinding, ubo.DescriptorInfo())
@@ -96,6 +108,11 @@ public sealed class MaterialResource : IDisposable
         if (program.Vertex is { } vertex)
         {
             hash.AppendData(vertex);
+        }
+
+        if (program.Depth is { } depth)
+        {
+            hash.AppendData(depth);
         }
 
         return Convert.ToHexString(hash.GetHashAndReset());

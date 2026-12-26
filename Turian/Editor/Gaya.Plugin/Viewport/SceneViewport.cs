@@ -120,6 +120,20 @@ sealed partial class SceneViewport : IDisposable
     /// <summary>The interactive transform gizmo, so the panel's toolbar can drive its mode and snap.</summary>
     public TransformGizmo Gizmo { get; } = new();
 
+    /// <summary>The lighting term this Scene view shows; a view aid that is never saved.</summary>
+    public LightingDebugView DebugView
+    {
+        get;
+        set
+        {
+            field = value;
+            if (service is not null)
+            {
+                service.DebugView = value;
+            }
+        }
+    }
+
     /// <summary>The live settings shared by the toolbar and Settings pages.</summary>
     public EditorCameraSettings Settings => cameraSettings;
 
@@ -238,7 +252,7 @@ sealed partial class SceneViewport : IDisposable
         {
             if (service is null)
             {
-                service = new SceneViewerService(vulkan, assets, width, height);
+                service = new SceneViewerService(vulkan, assets, width, height) { DebugView = DebugView };
                 service.NodeFilter = cameraSettings.View.IsVisible;
                 service.OnPopulateGizmos = PopulateGizmos;
                 service.OverlaySource = (w, h, dt) =>

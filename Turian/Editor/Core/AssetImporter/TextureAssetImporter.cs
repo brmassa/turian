@@ -3,7 +3,7 @@ namespace Turian.Editor.Core;
 /// <summary>
 /// Importer for image files. Bakes one KTX2 container per build target holding exactly
 /// what the GPU samples: DDS block data passes through untouched with its mip chain, while source
-/// formats the GPU cannot sample decode to RGBA8 and generate mips at load.
+/// formats the GPU cannot sample decode to RGBA8 and generate mips at load. Radiance images cook to half-float.
 /// </summary>
 public class TextureAssetImporter : IAssetImporter
 {
@@ -36,7 +36,7 @@ public class TextureAssetImporter : IAssetImporter
         return new TextureAsset
         {
             RelativePath = filePath,
-            IsSrgb = !isLinearData,
+            IsSrgb = !isLinearData && TextureAssetFormatExtensions.FromFilePath(filePath) != TextureAssetFormat.Hdr,
 
             // The DirectX convention travels with the role, not the container: Bistro's BC5 normals
             // are green-inverted and cannot be rewritten without recompressing, so the shader flips.
@@ -73,7 +73,16 @@ public class TextureAssetImporter : IAssetImporter
         {
             var content = Bake(source, texture, target, sourcePath);
             var fileName = ArtifactFileName(target);
-            Ktx2Writer.Save(Path.Combine(importDirectory, fileName), content);
+            var path = Path.Combine(importDirectory, fileName);
+            if (content.Format == TextureFormats.Rgba16Float)
+            {
+                HdrKtx2Writer.Save(path, content);
+            }
+            else
+            {
+                Ktx2Writer.Save(path, content);
+            }
+
             artifacts.Add(fileName);
         }
 
@@ -108,6 +117,11 @@ public class TextureAssetImporter : IAssetImporter
                 Height = height,
                 Levels = levels,
             };
+        }
+
+        if (TextureAssetFormatExtensions.FromFilePath(sourcePath) == TextureAssetFormat.Hdr)
+        {
+            return HdrTextureCook.Bake(source, maxResolution);
         }
 
         var image = ImageResult.FromMemory(source, ColorComponents.RedGreenBlueAlpha)

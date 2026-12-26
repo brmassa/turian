@@ -147,17 +147,16 @@ public partial class SwapChain
         {
             Format = device.FindDepthFormat(),
             Samples = device.MsaaSamples,
-            LoadOp = AttachmentLoadOp.Clear,
-            // The decal pass resolves this depth after the pass ends, so it must be kept.
-            StoreOp = AttachmentStoreOp.Store,
+            // The scene renderer wrote this depth; world interface tests against it.
+            LoadOp = AttachmentLoadOp.Load,
+            StoreOp = AttachmentStoreOp.DontCare,
             StencilLoadOp = AttachmentLoadOp.DontCare,
             StencilStoreOp = AttachmentStoreOp.DontCare,
-            InitialLayout = ImageLayout.Undefined,
+            InitialLayout = ImageLayout.DepthStencilAttachmentOptimal,
             FinalLayout = ImageLayout.DepthStencilAttachmentOptimal,
         };
 
-        AttachmentReference depthAttachmentRef =
-            new() { Attachment = 1, Layout = ImageLayout.DepthStencilAttachmentOptimal, };
+        AttachmentReference depthAttachmentRef = new() { Attachment = 1, Layout = ImageLayout.DepthStencilAttachmentOptimal };
 
         AttachmentDescription colorAttachment = new()
         {
@@ -185,8 +184,14 @@ public partial class SwapChain
             FinalLayout = ImageLayout.PresentSrcKhr
         };
 
-        AttachmentReference colorAttachmentResolveRef =
-            new() { Attachment = 2, Layout = ImageLayout.AttachmentOptimalKhr };
+        AttachmentReference colorAttachmentResolveRef = new() { Attachment = 2, Layout = ImageLayout.AttachmentOptimalKhr };
+
+        // With one sample there is nothing to resolve: the pass draws into the swap chain image itself.
+        var multisampled = device.MsaaSamples != SampleCountFlags.Count1Bit;
+        if (!multisampled)
+        {
+            colorAttachment = colorAttachmentResolve with { LoadOp = AttachmentLoadOp.Clear };
+        }
 
         SubpassDescription subpass = new()
         {
@@ -194,20 +199,25 @@ public partial class SwapChain
             ColorAttachmentCount = 1,
             PColorAttachments = &colorAttachmentRef,
             PDepthStencilAttachment = &depthAttachmentRef,
-            PResolveAttachments = &colorAttachmentResolveRef
+            PResolveAttachments = multisampled ? &colorAttachmentResolveRef : null
         };
 
         SubpassDependency dependency = new()
         {
             DstSubpass = 0,
-            DstAccessMask = AccessFlags.ColorAttachmentWriteBit | AccessFlags.DepthStencilAttachmentWriteBit,
-            DstStageMask = PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.EarlyFragmentTestsBit,
+            DstAccessMask = AccessFlags.ColorAttachmentWriteBit | AccessFlags.DepthStencilAttachmentReadBit
+                            | AccessFlags.DepthStencilAttachmentWriteBit,
+            DstStageMask = PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.EarlyFragmentTestsBit
+                           | PipelineStageFlags.LateFragmentTestsBit,
             SrcSubpass = Vk.SubpassExternal,
-            SrcAccessMask = 0,
-            SrcStageMask = PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.EarlyFragmentTestsBit,
+            SrcAccessMask = AccessFlags.DepthStencilAttachmentWriteBit,
+            SrcStageMask = PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.EarlyFragmentTestsBit
+                           | PipelineStageFlags.LateFragmentTestsBit,
         };
 
-        AttachmentDescription[] attachments = [colorAttachment, depthAttachment, colorAttachmentResolve];
+        AttachmentDescription[] attachments = multisampled
+            ? [colorAttachment, depthAttachment, colorAttachmentResolve]
+            : [colorAttachment, depthAttachment];
 
         fixed (AttachmentDescription* attachmentsPtr = attachments)
         {
@@ -238,12 +248,9 @@ public partial class SwapChain
 
         for (var i = 0; i < swapChainImageViews.Length; i++)
         {
-            ImageView[] attachments =
-            [
-                colorImageViews[i],
-                depthImageViews[i],
-                swapChainImageViews[i]
-            ];
+            ImageView[] attachments = device.MsaaSamples != SampleCountFlags.Count1Bit
+                ? [colorImageViews[i], depthImageViews[i], swapChainImageViews[i]]
+                : [swapChainImageViews[i], depthImageViews[i]];
 
             fixed (ImageView* attachmentsPtr = attachments)
             {
@@ -386,7 +393,7 @@ public partial class SwapChain
                 Format = depthFormat,
                 Tiling = ImageTiling.Optimal,
                 InitialLayout = ImageLayout.Undefined,
-                Usage = ImageUsageFlags.DepthStencilAttachmentBit,
+                Usage = ImageUsageFlags.DepthStencilAttachmentBit | ImageUsageFlags.TransferSrcBit,
                 Samples = device.MsaaSamples,
                 SharingMode = SharingMode.Exclusive,
                 Flags = 0
@@ -458,10 +465,8 @@ public partial class SwapChain
         inFlightFences = new Fence[MaxFramesInFlight];
         imagesInFlight = new Fence[swapChainImages.Length];
 
-        SemaphoreCreateInfo semaphoreInfo = new() { SType = StructureType.SemaphoreCreateInfo, };
-
-        FenceCreateInfo fenceInfo =
-            new() { SType = StructureType.FenceCreateInfo, Flags = FenceCreateFlags.SignaledBit, };
+        SemaphoreCreateInfo semaphoreInfo = new() { SType = StructureType.SemaphoreCreateInfo };
+        FenceCreateInfo fenceInfo = new() { SType = StructureType.FenceCreateInfo, Flags = FenceCreateFlags.SignaledBit };
 
         for (var i = 0; i < MaxFramesInFlight; i++)
         {
@@ -490,5 +495,4 @@ public partial class SwapChain
             }
         }
     }
-
 }

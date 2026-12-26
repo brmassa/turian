@@ -27,7 +27,7 @@ public sealed class GltfPassThroughTests(VulkanFixture fixture) : IClassFixture<
         });
         Assert.Equal(new uint[] { 0, 1, 2 }, geometry.Indices);
         Assert.Equal(new Bounds(Vector3.Zero, Vector3.One), Assert.Single(geometry.SubMeshes).Bounds);
-        Assert.Equal(8, new GltfModelImporter().Version);
+        Assert.Equal(9, new GltfModelImporter().Version);
     }
 
     /// <summary>The runtime resolves external buffers from both asset providers and handles missing buffers.</summary>

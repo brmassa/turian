@@ -104,6 +104,9 @@ public sealed class FrameStatistics
                 writer.Append(stats.AllocatedBytes / 1024.0, "F1");
                 writer.Append(" KiB");
                 break;
+            case 6:
+                AppendGpu(ref writer, stats.Gpu);
+                break;
             default:
                 if (sceneLoadMilliseconds is { } elapsed)
                 {
@@ -119,12 +122,47 @@ public sealed class FrameStatistics
         return writer.Length;
     }
 
+    static void AppendGpu(ref StatisticsText writer, RenderGpuTimings? timings)
+    {
+        if (timings is not { } gpu)
+        {
+            writer.Append("GPU passes: n/a");
+            return;
+        }
+
+        writer.Append("GPU ms: shadow ");
+        writer.Append(gpu.ShadowMilliseconds, "F2");
+        writer.Append("  probe ");
+        writer.Append(gpu.ProbeMilliseconds, "F2");
+        writer.Append("  AO ");
+        writer.Append(gpu.AmbientOcclusionMilliseconds, "F2");
+        writer.Append("  SSR ");
+        writer.Append(gpu.ReflectionMilliseconds, "F2");
+        writer.Append("  main ");
+        writer.Append(gpu.MainMilliseconds, "F2");
+        writer.Append("  post ");
+        writer.Append(gpu.PostMilliseconds, "F2");
+    }
+
     RenderFrameStats Average()
     {
         long draws = 0, instances = 0, triangles = 0, binds = 0, pipelines = 0, allocated = 0, submitted = 0, culled = 0;
+        double shadow = 0, probe = 0, occlusion = 0, reflection = 0, main = 0, post = 0;
+        var timed = 0;
         for (var i = 0; i < count; i++)
         {
             var stats = samples[i].Stats;
+            if (stats.Gpu is { } gpu)
+            {
+                timed++;
+                shadow += gpu.ShadowMilliseconds;
+                probe += gpu.ProbeMilliseconds;
+                occlusion += gpu.AmbientOcclusionMilliseconds;
+                reflection += gpu.ReflectionMilliseconds;
+                main += gpu.MainMilliseconds;
+                post += gpu.PostMilliseconds;
+            }
+
             draws += stats.DrawCalls;
             instances += stats.Instances;
             triangles += stats.Triangles;
@@ -137,6 +175,8 @@ public sealed class FrameStatistics
         var divisor = Math.Max(1, count);
         return new RenderFrameStats
         {
+            Gpu = timed == 0 ? null : new RenderGpuTimings(shadow / timed, probe / timed, occlusion / timed,
+                reflection / timed, main / timed, post / timed),
             DrawCalls = (int)(draws / divisor),
             Instances = (int)(instances / divisor),
             Triangles = triangles / divisor,

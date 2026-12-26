@@ -11,6 +11,9 @@ public sealed record SceneCaptureOptions(uint Width, uint Height)
     /// <summary>Whether submeshes outside the camera are skipped, which also leaves their assets unloaded.</summary>
     public bool FrustumCulling { get; init; } = true;
 
+    /// <summary>The lighting term drawn instead of the lit result.</summary>
+    public LightingDebugView DebugView { get; init; }
+
     /// <summary>Draws extra gizmos into every frame, or <c>null</c> for none.</summary>
     public Action<Gizmos>? PopulateGizmos { get; init; }
 

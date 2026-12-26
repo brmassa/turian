@@ -3,7 +3,7 @@ namespace Turian.Engine.Core;
 public static partial class GltfModelReader
 {
     readonly record struct Accessor(ReadOnlyMemory<byte> Data, int Offset, int Stride, int Count,
-        int Components, int ComponentType, bool Normalized, JsonElement Description)
+        int Components, int ComponentType, bool Normalized)
     {
         internal int ComponentByteSize => ComponentType switch { 5120 or 5121 => 1, 5122 or 5123 => 2, _ => 4 };
 
@@ -93,8 +93,7 @@ public static partial class GltfModelReader
         }
 
         var accessor = new Accessor(data, Integer(description, "byteOffset"), stride, count,
-            components, type, description.TryGetProperty("normalized", out var normalized) && normalized.GetBoolean(),
-            description);
+            components, type, description.TryGetProperty("normalized", out var normalized) && normalized.GetBoolean());
         ValidateAccessor(accessor);
         return sparse ? ExpandSparse(root, accessor, replacements, buffers) : accessor;
     }

@@ -15,8 +15,9 @@ sealed unsafe class DecalSlot(Vulkan vulkan) : IDisposable
     Extent2D extent;
     Framebuffer resolveFramebuffer;
     ulong resolveKey;
-    Framebuffer colorFramebuffer;
-    ulong colorKey;
+    // The HDR target takes turns between two images.
+    readonly (ulong Key, Framebuffer Framebuffer)[] colorFramebuffers = new (ulong, Framebuffer)[2];
+    int nextColorFramebuffer;
 
     /// <summary>The box corners of the decals in this slot, in world space, 36 per decal.</summary>
     public Buffer Vertices { get; } = CreateVertices(vulkan);
@@ -108,23 +109,36 @@ sealed unsafe class DecalSlot(Vulkan vulkan) : IDisposable
     public Framebuffer ColorFramebuffer(RenderPass pass, ImageView color, Extent2D size)
     {
         var key = (pass.Handle * 31) ^ color.Handle;
-        if (colorFramebuffer.Handle != 0 && colorKey == key)
+        foreach (var (cached, framebuffer) in colorFramebuffers)
         {
-            return colorFramebuffer;
+            if (framebuffer.Handle != 0 && cached == key)
+            {
+                return framebuffer;
+            }
         }
 
-        DestroyFramebuffer(ref colorFramebuffer);
-        colorFramebuffer = CreateFramebuffer(pass, [color], size);
-        colorKey = key;
-        return colorFramebuffer;
+        var index = nextColorFramebuffer;
+        nextColorFramebuffer ^= 1;
+        DestroyFramebuffer(ref colorFramebuffers[index].Framebuffer);
+        colorFramebuffers[index] = (key, CreateFramebuffer(pass, [color], size));
+        return colorFramebuffers[index].Framebuffer;
+    }
+
+    /// <summary>Destroys the cached framebuffers, which name views that are gone.</summary>
+    public void InvalidateTargets()
+    {
+        DestroyFramebuffer(ref resolveFramebuffer);
+        for (var i = 0; i < colorFramebuffers.Length; i++)
+        {
+            DestroyFramebuffer(ref colorFramebuffers[i].Framebuffer);
+        }
     }
 
     /// <summary>Destroys the slot's image, framebuffers and vertex buffer.</summary>
     public void Dispose()
     {
+        InvalidateTargets();
         DestroyDepth();
-        DestroyFramebuffer(ref resolveFramebuffer);
-        DestroyFramebuffer(ref colorFramebuffer);
         Vertices.Dispose();
         GC.SuppressFinalize(this);
     }

@@ -16,6 +16,14 @@ public class Vulkan : IRenderDevice
     public Device Device { get; init; }
 
     /// <summary>
+    /// Gets the project's graphics settings as they are now, or <c>null</c> without a project, which means the
+    /// declared defaults. Renderers read this every frame, so an edit applies to the next one.
+    /// </summary>
+    public GraphicsSettings? GraphicsSettings => settings?.Get<GraphicsSettings>();
+
+    readonly IAppSettings? settings;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="Vulkan"/> class presenting to a surface host.
     /// </summary>
     /// <param name="surfaceHost">The host whose surface the device presents to.</param>
@@ -25,6 +33,7 @@ public class Vulkan : IRenderDevice
     public Vulkan(ISurfaceHost surfaceHost, ILogger logger, IAppSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(surfaceHost);
+        this.settings = settings;
 
         Vk = Vk.GetApi();
         Device = new Device(Vk, surfaceHost, RequestedMsaaSamples(settings), ValidationLayers(settings), logger);
@@ -40,6 +49,7 @@ public class Vulkan : IRenderDevice
     /// <param name="settings">The project settings the device reads its MSAA sample count from, or <c>null</c>.</param>
     public Vulkan(ILogger logger, IAppSettings? settings = null)
     {
+        this.settings = settings;
         Vk = Vk.GetApi();
         Device = new Device(Vk, requestedMsaaSamples: RequestedMsaaSamples(settings),
             validationLayers: ValidationLayers(settings), logger: logger);

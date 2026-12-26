@@ -220,6 +220,16 @@ sealed class SceneToolbar(SceneViewport viewport, Action frameSelected)
         menu.Submenu(T("Visible layers"), sub => LayerItems(sub, visibility: true));
         menu.Submenu(T("Locked layers"), sub => LayerItems(sub, visibility: false));
         menu.Separator().Item(T("Camera options…"), () => OpenOptions(gui, camera: true));
+        menu.Submenu(T("Debug view"), DebugViewItems);
+    }
+
+    void DebugViewItems(FlyoutBuilder menu)
+    {
+        foreach (var view in Enum.GetValues<LightingDebugView>())
+        {
+            menu.CheckItem(T(StudioEnumText.Name(view)), () => viewport.DebugView == view,
+                _ => viewport.DebugView = view);
+        }
     }
 
     void LayerItems(FlyoutBuilder menu, bool visibility)

@@ -4,10 +4,8 @@ public partial class AnimatorComponent
 {
     readonly HashSet<Guid> reported = [];
     AnimationClipPlayer? current;
-
-    // The clip being faded out; null while fading from the snapshot held in `from`.
-    AnimationClipPlayer? outgoing;
     bool fading;
+    bool measured;
     float fadeElapsed;
     float fadeDuration;
     bool engaged;
@@ -20,7 +18,13 @@ public partial class AnimatorComponent
     Node?[] bound = [];
     AnimationPose? pose;
     AnimationPose? shown;
-    AnimationPose? from;
+    AnimationPose? before;
+    PoseInertia? inertia;
+
+    // How many frames in a row, up to two, `shown` and `before` hold of one unbroken motion, and the time between them.
+    int history;
+    bool posed;
+    float frameSeconds;
 
     SkeletonAsset? resolvedSkeleton;
     Guid skeletonId;
@@ -67,6 +71,7 @@ public partial class AnimatorComponent
             if (current is not null)
             {
                 current.Time = value;
+                history = 0;
             }
         }
     }
@@ -77,7 +82,9 @@ public partial class AnimatorComponent
 
     /// <summary>Starts a clip from its beginning, or from its end when <see cref="Speed"/> is negative.</summary>
     /// <param name="clip">The clip.</param>
-    /// <param name="fadeSeconds">How long to blend from the pose on show; zero switches at once.</param>
+    /// <param name="fadeSeconds">
+    /// How long the pose on show takes to settle into the clip, carrying its motion on; zero switches at once.
+    /// </param>
     public void Play(AnimationClipAsset clip, float fadeSeconds = 0)
     {
         ArgumentNullException.ThrowIfNull(clip);
@@ -87,27 +94,19 @@ public partial class AnimatorComponent
     void Start(AnimationClipPlayer player, float fadeSeconds)
     {
         chosen = true;
-        if (fadeSeconds > 0 && engaged && current is not null)
+        if (fadeSeconds > 0 && engaged && posed)
         {
-            // Interrupting a fade keeps the pose on show, so nothing jumps.
-            if (fading && shown is not null && from is not null)
-            {
-                from.CopyFrom(shown);
-                outgoing = null;
-                properties.Freeze();
-            }
-            else
-            {
-                outgoing = current;
-            }
-
             fading = true;
+            measured = false;
             fadeElapsed = 0;
             fadeDuration = fadeSeconds;
+            properties.Freeze();
+            FreezeRootMotion();
         }
         else
         {
-            EndFade();
+            fading = false;
+            history = 0;
         }
 
         current = player;
@@ -149,7 +148,7 @@ public partial class AnimatorComponent
         chosen = true;
         engaged = false;
         current = null;
-        EndFade();
+        fading = posed = false;
         properties.Release();
     }
 
@@ -163,7 +162,7 @@ public partial class AnimatorComponent
             return;
         }
 
-        EndFade();
+        fading = false;
         engaged = true;
         paused = true;
         Time = time;
@@ -176,7 +175,7 @@ public partial class AnimatorComponent
     {
         BeginRootMotion();
         Sync();
-        if (!engaged || pose is null || shown is null)
+        if (!engaged || pose is null || shown is null || before is null)
         {
             return;
         }
@@ -186,9 +185,28 @@ public partial class AnimatorComponent
             pose.Reset(skeleton);
         }
 
-        Evaluate(paused ? 0 : deltaTime, pose);
+        var elapsed = paused ? 0 : deltaTime;
+        Evaluate(elapsed, pose);
 
-        // A node that stopped being driven is written once more, at the rest value the reset gave it.
+        WriteNodes(pose, shown);
+        WriteMorphWeights(pose, shown);
+        if (elapsed > 0)
+        {
+            before.CopyFrom(shown);
+            frameSeconds = elapsed;
+            history = Math.Min(history + 1, 2);
+        }
+
+        shown.CopyFrom(pose);
+        posed = true;
+        EndRootMotion(elapsed);
+        properties.Apply();
+        Deliver();
+    }
+
+    // A node that stopped being driven is written once more, at the rest value the reset gave it.
+    void WriteNodes(AnimationPose pose, AnimationPose shown)
+    {
         for (var i = 0; i < bound.Length; i++)
         {
             if ((pose.Driven[i] || shown.Driven[i]) && bound[i] is { } node)
@@ -196,12 +214,6 @@ public partial class AnimatorComponent
                 node.Transform = pose[i];
             }
         }
-
-        WriteMorphWeights(pose, shown);
-        shown.CopyFrom(pose);
-        EndRootMotion();
-        properties.Apply();
-        Deliver();
     }
 
     /// <summary>Produces this frame's pose; override it to drive the skeleton with more than one clip.</summary>
@@ -221,43 +233,28 @@ public partial class AnimatorComponent
         {
             fadeElapsed += deltaTime;
             weight = Math.Min(fadeElapsed / fadeDuration, 1);
-            if (weight >= 1 || from is null)
-            {
-                EndFade();
-                weight = 1;
-            }
+            fading = weight < 1;
         }
 
         current.Sample(pose);
         RaiseEvents(current, step);
         AddProperties(current, weight);
+        AddRootMotion(current, step, weight);
         if (!fading)
         {
-            AddRootMotion(current, step);
             return;
         }
 
-        // A fade from a snapshot has no motion to mix with, so the incoming clip moves at full weight.
-        AddRootMotion(current, step, outgoing is null ? 1 : weight);
-        if (outgoing is not null)
+        properties.AddFrozen(1 - weight);
+        AddFrozenRootMotion(deltaTime, 1 - weight);
+        if (!measured)
         {
-            var leaving = outgoing.Advance(deltaTime);
-            outgoing.Sample(from!);
-            AddRootMotion(outgoing, leaving, 1 - weight);
-            AddProperties(outgoing, 1 - weight);
-        }
-        else
-        {
-            properties.AddFrozen(1 - weight);
+            measured = true;
+            inertia ??= new PoseInertia(pose.Count, pose.MorphWeights.Length);
+            inertia.Begin(shown!, before!, history > 1 ? frameSeconds : 0, pose, fadeDuration);
         }
 
-        pose.Blend(from!, 1 - weight);
-    }
-
-    void EndFade()
-    {
-        fading = false;
-        outgoing = null;
+        inertia!.Apply(pose, fadeElapsed);
     }
 
     // Picks up changed references, reimports and a new skeleton.
@@ -288,12 +285,14 @@ public partial class AnimatorComponent
         // rigs get built at runtime.
         skeleton = wanted;
         boundNode = Node;
-        EndFade();
+        fading = posed = false;
+        history = 0;
+        inertia = null;
         properties.Release();
         if (Node is null)
         {
             bound = [];
-            pose = shown = from = null;
+            pose = shown = before = null;
             return;
         }
 
@@ -302,7 +301,7 @@ public partial class AnimatorComponent
         var morphs = BindMorphs();
         pose = new AnimationPose(bound.Length, morphs);
         shown = new AnimationPose(bound.Length, morphs);
-        from = new AnimationPose(bound.Length, morphs);
+        before = new AnimationPose(bound.Length, morphs);
     }
 
     void SyncClip(int version)

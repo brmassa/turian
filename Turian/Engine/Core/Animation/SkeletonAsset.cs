@@ -23,6 +23,20 @@ public partial class SkeletonAsset : Asset
     /// </summary>
     public List<int> Humanoid { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets a skeleton of the same rig whose rest is the pose retargeting reads this one from, for a file
+    /// that rests in a posed frame.
+    /// </summary>
+    public AssetReference<SkeletonAsset>? ReferencePose { get; set; }
+
+    /// <summary>Gets the rest retargeting reads: <see cref="Rest"/>, or it turned into the reference pose.</summary>
+    [JsonIgnore]
+    internal IReadOnlyList<Transform> PoseRest
+    {
+        get => field ?? Rest;
+        set;
+    }
+
     /// <summary>Gets a value indicating whether the skeleton maps a human body, so it can exchange clips with other humanoids.</summary>
     [JsonIgnore]
     public bool IsHumanoid => Humanoid.Count > 0;

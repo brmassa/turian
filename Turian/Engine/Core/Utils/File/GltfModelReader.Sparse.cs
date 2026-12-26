@@ -57,7 +57,7 @@ public static partial class GltfModelReader
     {
         var view = root.GetProperty("bufferViews")[description.GetProperty("bufferView").GetInt32()];
         var accessor = new Accessor(SliceView(view, buffers), Integer(description, "byteOffset"),
-            components * ComponentSize(type), count, components, type, false, default);
+            components * ComponentSize(type), count, components, type, false);
         ValidateAccessor(accessor);
         return accessor;
     }

@@ -230,10 +230,13 @@ public partial class Renderer(Vk vk, Device device, ISurfaceHost surfaceHost, bo
         vk.CmdSetScissor(commandBuffer, 0, 1, &scissor);
     }
 
+    /// <summary>The colour of a frame whose camera authors none.</summary>
+    internal static readonly Vector4 DefaultClearColor = new(0.01f, 0.01f, 0.01f, 1f);
+
     /// <summary>Encodes normalized linear RGBA channels for the Vulkan clear command.</summary>
     internal static ClearColorValue ClearColor(Vector4? clearColor)
     {
-        var color = Vector4.Clamp(clearColor ?? new Vector4(0.01f, 0.01f, 0.01f, 1f), Vector4.Zero, Vector4.One);
+        var color = Vector4.Clamp(clearColor ?? DefaultClearColor, Vector4.Zero, Vector4.One);
         return new ClearColorValue
         {
             Float32_0 = color.X,

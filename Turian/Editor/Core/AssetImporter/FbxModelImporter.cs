@@ -13,7 +13,7 @@ public sealed partial class FbxModelImporter : IAssetImporter
     FbxImport? cached;
 
     /// <inheritdoc/>
-    public int Version => 7;
+    public int Version => 9;
 
     /// <inheritdoc/>
     public bool IsValid(string filePath) =>
@@ -290,9 +290,9 @@ public sealed partial class FbxModelImporter : IAssetImporter
             BaseColorTexture = Reference(material.BaseColor),
             // The base color texture's alpha is the material's opacity; without a readable texture it stays opaque.
             AlphaMode = Reference(material.BaseColor) is null ? AlphaMode.Opaque : textureAlpha[material.BaseColor] ?? AlphaMode.Opaque,
-            // ORCA packs occlusion, roughness and metalness into the legacy specular slot.
-            MetallicRoughnessTexture = Reference(material.OcclusionRoughnessMetallic),
-            OcclusionTexture = Reference(material.OcclusionRoughnessMetallic),
+            // ORCA packs roughness and metalness into the green and blue of the legacy specular slot. Red is zero, not
+            // occlusion: reading it as such would remove all indirect light.
+            MetallicRoughnessTexture = Reference(material.RoughnessMetallic),
             NormalTexture = Reference(material.Normal),
             EmissiveTexture = Reference(material.Emissive),
             EmissiveFactor = material.Emissive >= 0 ? new Vector3(1f, 1f, 1f) : new Vector3(0f, 0f, 0f),

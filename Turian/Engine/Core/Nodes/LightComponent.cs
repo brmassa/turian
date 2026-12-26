@@ -30,6 +30,39 @@ public class LightComponent : Component
     [ColorUsage]
     public Vector4 Color { get; set; } = new(1f);
 
+    /// <summary>Gets or sets whether the scene's geometry blocks this light.</summary>
+    public bool CastShadows { get; set; } = true;
+
+    /// <summary>Gets or sets how far, in shadow map texels, a surface is moved along its normal to avoid self-shadowing.</summary>
+    public float ShadowBias { get; set; } = 1.5f;
+
+    /// <summary>
+    /// Gets or sets the size of the emitter, which softens shadow edges: a radius in metres for a point light, an
+    /// angular diameter in degrees for a directional one.
+    /// </summary>
+    public float SourceSize { get; set; } = 0.5f;
+
+    /// <summary>
+    /// Gets or sets the pixels along a side of this light's shadow maps, within what the device supports. Point lights
+    /// share one size, the largest any of them asks for, up to <see cref="ShadowResolution.High"/>.
+    /// </summary>
+    [ShowIf(nameof(CastShadows))]
+    public ShadowResolution ShadowResolution { get; set; } = ShadowResolution.Automatic;
+
+    /// <summary>
+    /// Gets or sets how many maps a directional light splits the shadow distance into: more stay sharper near the
+    /// camera and cost more to draw.
+    /// </summary>
+    [Range(1, 4)]
+    [ShowIf(nameof(ShowsCascades))]
+    public int ShadowCascades
+    {
+        get;
+        set => field = Math.Clamp(value, 1, 4);
+    } = 4;
+
+    bool ShowsCascades => CastShadows && Type == LightType.Directional;
+
     /// <summary>
     /// Creates a configured point light component.
     /// </summary>

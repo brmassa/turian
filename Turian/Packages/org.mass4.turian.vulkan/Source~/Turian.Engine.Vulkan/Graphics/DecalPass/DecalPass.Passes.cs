@@ -107,7 +107,8 @@ sealed unsafe partial class DecalPass
                 Format = format,
                 Samples = samples,
                 LoadOp = AttachmentLoadOp.Load,
-                StoreOp = AttachmentStoreOp.DontCare,
+                // The display pass tests against this depth after the decals.
+                StoreOp = AttachmentStoreOp.Store,
                 StencilLoadOp = AttachmentLoadOp.DontCare,
                 StencilStoreOp = AttachmentStoreOp.DontCare,
                 InitialLayout = ImageLayout.DepthStencilAttachmentOptimal,
@@ -161,8 +162,10 @@ sealed unsafe partial class DecalPass
             DstSubpass = 0,
             SrcStageMask = PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit,
             SrcAccessMask = AccessFlags.DepthStencilAttachmentWriteBit,
-            DstStageMask = PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit,
-            DstAccessMask = AccessFlags.DepthStencilAttachmentReadBit | AccessFlags.DepthStencilAttachmentWriteBit,
+            DstStageMask = PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit
+                           | PipelineStageFlags.ColorAttachmentOutputBit,
+            DstAccessMask = AccessFlags.DepthStencilAttachmentReadBit | AccessFlags.DepthStencilAttachmentWriteBit
+                            | AccessFlags.ColorAttachmentReadBit | AccessFlags.ColorAttachmentWriteBit,
         };
         var info = new RenderPassCreateInfo2
         {

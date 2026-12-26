@@ -27,5 +27,8 @@ public enum TextureAssetFormat
     Webp,
 
     /// <summary>DirectDraw Surface. The standard container for GPU-compressed textures (DXT/BC).</summary>
-    Dds
+    Dds,
+
+    /// <summary>Radiance RGBE. Linear high dynamic range, for environment panoramas.</summary>
+    Hdr
 }

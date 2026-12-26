@@ -38,6 +38,9 @@ public partial class ModelComponent : Component, IDisposable
     /// <summary>Gets or sets four free per-instance values passed to the shader unchanged.</summary>
     public Vector4 CustomData { get; set; }
 
+    /// <summary>Gets or sets whether the model blocks light.</summary>
+    public bool CastShadows { get; set; } = true;
+
     Model? model;
     MeshAsset? meshAsset;
     Guid meshAssetId;

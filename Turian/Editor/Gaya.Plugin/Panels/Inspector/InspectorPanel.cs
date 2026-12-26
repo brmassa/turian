@@ -122,6 +122,7 @@ sealed partial class InspectorPanel(NodeInspectorController inspector, AssetMana
         drawers.Add(TagDrawer.Handles, new TagDrawer(layerFilter, undo));
         drawers.Add(LayerDrawer.Handles, new LayerDrawer(layerFilter, undo));
         drawers.Add(PropertyTrackDrawer.Handles, new PropertyTrackDrawer(T));
+        drawers.Add(HumanoidBoneMapDrawer.Handles, new HumanoidBoneMapDrawer(ModelSkeleton, text));
         referenceRegistration = drawers.Add(ReferenceDrawer.Handles, referenceDrawer);
         return new FormRenderContext
         {

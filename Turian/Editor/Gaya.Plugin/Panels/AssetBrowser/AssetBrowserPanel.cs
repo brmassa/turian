@@ -194,6 +194,7 @@ sealed partial class AssetBrowserPanel : IPanel, IDisposable
             }
 
             thumbnails.Process();
+            frameAssemblies = null;
         }
         gui.CascadeMenu(ref menuOpen, menuAt, BuildContextMenu);
         LabelPrompt(gui);
@@ -331,6 +332,7 @@ sealed partial class AssetBrowserPanel : IPanel, IDisposable
         scannedRoot = root;
         byPath.Clear();
         fileDetails.Clear();
+        selectedEntriesIds = null;
         detailsDragSelection = [];
         detailsDragSelectionVersion = -1;
         foreach (var entry in entries)

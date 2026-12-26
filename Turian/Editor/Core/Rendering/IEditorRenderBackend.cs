@@ -22,10 +22,11 @@ public interface IEditorRenderBackend
     /// <param name="services">The collection to add to.</param>
     void ConfigureServices(IServiceCollection services);
 
-    /// <summary>Creates a headless device that ignores project graphics settings.</summary>
+    /// <summary>Creates a headless device.</summary>
     /// <param name="logger">The logger the device reports through.</param>
+    /// <param name="settings">The project settings to render with, or <c>null</c> for the defaults.</param>
     /// <returns>The device; the caller disposes it when it is disposable.</returns>
-    IRenderDevice CreateDevice(ILogger logger);
+    IRenderDevice CreateDevice(ILogger logger, IAppSettings? settings = null);
 
     /// <summary>Creates an offscreen capture on a device this backend created.</summary>
     /// <param name="device">The device to render with.</param>

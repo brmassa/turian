@@ -320,12 +320,16 @@ public static partial class Program
         {
             Description = "Render from the named scene camera node, ignoring --position/--yaw/--pitch"
         };
+        var debugViewOption = new Option<LightingDebugView>("--debug-view")
+        {
+            Description = "Show one lighting term instead of the lit result"
+        };
         var localeOption = LocaleOption();
         var cmd = new Command("screenshot", "Render a scene offscreen and write it as a PNG")
         {
             projectArg, sceneOption, reimportOption, loadUserCodeOption, outputOption, widthOption, heightOption,
             framesOption, positionOption, yawOption, pitchOption, headlightOption, gizmosOption,
-            cameraOption, localeOption
+            cameraOption, localeOption, debugViewOption
         };
 
         cmd.SetAction(async (result, _) =>
@@ -369,6 +373,7 @@ public static partial class Program
                 {
                     PopulateGizmos = result.GetValue(gizmosOption) ? SceneScreenshot.DrawTestGizmos : null,
                     Services = project.Services,
+                    DebugView = result.GetValue(debugViewOption),
                 });
             SceneScreenshot.Capture(capture, root, options, report.Bounds,
                 Path.GetFullPath(result.GetValue(outputOption)!), Log.Logger);

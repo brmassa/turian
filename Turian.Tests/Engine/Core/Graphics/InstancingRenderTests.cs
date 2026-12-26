@@ -8,6 +8,8 @@ namespace Turian.Tests;
 [Collection(SerialTests.Name)]
 public sealed class InstancingRenderTests(VulkanFixture fixture) : IClassFixture<VulkanFixture>
 {
+    readonly VulkanFixture fixture = fixture.WithoutSpreadingLight();
+
     const int size = 32;
     const int center = (((size / 2) * size) + (size / 2)) * 4;
 

@@ -45,6 +45,9 @@ public class InstancedModelComponent : Component, IDisposable
     [JsonPropertyName("Material")]
     public AssetReference<MaterialAsset>? Material { get; set; }
 
+    /// <summary>Gets or sets whether the instances block light.</summary>
+    public bool CastShadows { get; set; } = true;
+
     /// <summary>Gets or sets every instance; assigning the list marks all of them changed.</summary>
     [JsonPropertyName("Instances")]
     public IReadOnlyList<MeshInstance> Instances

@@ -3,26 +3,43 @@ namespace Turian.Editor.Core;
 /// <summary>Builds the skeleton, skin and clip child assets every model importer produces the same way.</summary>
 static partial class ModelAnimationAssets
 {
+    static readonly ConcurrentDictionary<string, bool> reportedNodes = new(StringComparer.Ordinal);
+
     /// <summary>Gets whether the model's meta file allows importing clips; a model without one imports them.</summary>
-    public static bool ImportsAnimations(string filePath)
-    {
-        var meta = $"{filePath}.meta";
-        return !File.Exists(meta)
-            || Asset.Load(meta) is not ModelImportAsset model
-            || model.ImportSettings.ImportAnimations;
-    }
+    public static bool ImportsAnimations(string filePath) => Settings(filePath).ImportAnimations;
 
     /// <summary>Builds the skeleton child from nodes listed parent first.</summary>
     public static SkeletonAsset Skeleton(
-        Guid parentAssetId, string filePath, List<string> names, List<int> parents, List<Transform> rest) => new()
+        Guid parentAssetId, string filePath, List<string> names, List<int> parents, List<Transform> rest)
+    {
+        var settings = Settings(filePath);
+        foreach (var node in settings.BoneMap.Select(static item => item.Node))
+        {
+            if (!string.IsNullOrEmpty(node) && !names.Contains(node)
+                && reportedNodes.TryAdd($"{filePath}|{node}", true))
+            {
+                Log.Logger.LogWarning("{Model} has no node {Node} set in its bone map", Path.GetFileName(filePath), node);
+            }
+        }
+
+        return new SkeletonAsset
         {
             Id = AssetIdFactory.Derive(parentAssetId, "skeleton"),
             RelativePath = $"{Path.GetFileName(filePath)}#skeleton",
             Names = names,
             Parents = parents,
             Rest = rest,
-            Humanoid = [.. HumanoidMapper.Detect(names, parents)],
+            Humanoid = HumanoidMapper.Detect(names, parents, settings.BoneMap),
+            ReferencePose = settings.ReferencePose,
         };
+    }
+
+    // The settings of the model's meta file; a model without one has the defaults.
+    static ModelImportSettings Settings(string filePath)
+    {
+        var meta = $"{filePath}.meta";
+        return File.Exists(meta) && Asset.Load(meta) is ModelImportAsset model ? model.ImportSettings : new();
+    }
 
     /// <summary>Builds a skin child; <see cref="SkinAsset.JointBounds"/> starts as given.</summary>
     public static SkinAsset Skin(

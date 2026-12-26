@@ -23,7 +23,8 @@ public sealed class VulkanEditorRenderBackend : IEditorRenderBackend
     }
 
     /// <inheritdoc />
-    public IRenderDevice CreateDevice(ILogger logger) => new Vulkan(logger);
+    public IRenderDevice CreateDevice(ILogger logger, IAppSettings? settings = null) =>
+        new Vulkan(logger, settings);
 
     /// <inheritdoc />
     public ISceneCapture CreateCapture(IRenderDevice device, AssetDatabase assets, SceneCaptureOptions options) =>

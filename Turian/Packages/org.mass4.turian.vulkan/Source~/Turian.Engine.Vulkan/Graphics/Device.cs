@@ -90,6 +90,9 @@ public unsafe partial class Device : IDisposable
     /// </summary>
     public bool SupportsDrawIndirectFirstInstance => supportsDrawIndirectFirstInstance;
 
+    /// <summary>Whether depth clamping is enabled, which keeps casters in front of a shadow map's near plane.</summary>
+    internal bool SupportsDepthClamp { get; private set; }
+
     /// <summary>
     /// Gets the present queue associated with this device.
     /// </summary>

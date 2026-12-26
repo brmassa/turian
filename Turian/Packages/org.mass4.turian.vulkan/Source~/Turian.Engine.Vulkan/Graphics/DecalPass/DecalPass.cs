@@ -86,6 +86,15 @@ sealed unsafe partial class DecalPass : IDisposable
         DrawDecals(commandBuffer, slot, target, globalSet, viewProjection, decals, count);
     }
 
+    /// <summary>Forgets the framebuffers of earlier targets, whose views were destroyed; the device is idle.</summary>
+    public void InvalidateTargets()
+    {
+        foreach (var slot in slots)
+        {
+            slot.InvalidateTargets();
+        }
+    }
+
     /// <summary>Destroys the pass's pipelines, render passes, layouts and per-slot resources.</summary>
     public void Dispose()
     {

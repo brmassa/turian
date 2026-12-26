@@ -5,11 +5,9 @@ public partial class StandardRenderSystem
 {
     SkinningPass? skinning;
 
-    // Swaps in the posed view of a deformed component's model. Without a usable skin or morph targets it stays static.
-    SkinnedInstance? Skin(ModelComponent component, ref VulkanModel model, Matrix4x4 modelMatrix, int start, int end,
-        out Bounds bounds)
+    // The posed view of a deformed component's model. Without a usable skin or morph targets it stays static.
+    SkinnedInstance? Skin(ModelComponent component, VulkanModel model, Matrix4x4 modelMatrix, int start, int end)
     {
-        bounds = Bounds.Empty;
         if (component is not SkinnedModelComponent skinned || model.DeformBuffer is null || start >= end)
         {
             return null;
@@ -37,8 +35,7 @@ public partial class StandardRenderSystem
         skinning ??= new SkinningPass(vulkan, retired);
         var instance = skinning.Get(skinned, model, morphs);
         instance.SelectSubMeshes(start, end);
-        model = instance.Model;
-        bounds = ModelBoundsUtility.ToWorldBounds(local, modelMatrix);
+        instance.WorldBounds = ModelBoundsUtility.ToWorldBounds(local, modelMatrix);
         return instance;
     }
 }

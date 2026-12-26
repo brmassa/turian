@@ -19,8 +19,8 @@ sealed class GameStatisticsDrawing(FrameStatistics statistics, SceneTreeControll
         PrepareGlyphs();
         var x = node.Rect.X + Math.Max(0, node.Rect.W - 412);
         var y = node.Rect.Y + 12;
-        canvas.DrawRoundRect(new SKRect(x, y, x + 400, y + 122), 4, 4, background);
-        for (var line = 0; line < 6; line++)
+        canvas.DrawRoundRect(new SKRect(x, y, x + 400, y + 140), 4, 4, background);
+        for (var line = 0; line < 7; line++)
         {
             var length = statistics.FormatLine(line, text, sceneTree.CurrentSceneLoadMilliseconds,
                 TextureAsset.UploadedBytes);

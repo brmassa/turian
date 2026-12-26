@@ -139,22 +139,16 @@ public static partial class GltfModelReader
         var uv = Attribute(root, attributes, "TEXCOORD_0", 2, position.Count, buffers);
         var tangent = Attribute(root, attributes, "TANGENT", 4, position.Count, buffers);
         vertices = vertices[..position.Count];
-        if (TryCopyVertices(position, color, normal, uv, tangent, vertices) ||
-            TryReadFloatVertices(position, color, normal, uv, tangent, vertices))
+        if (!TryCopyVertices(position, color, normal, uv, tangent, vertices) &&
+            !TryReadFloatVertices(position, color, normal, uv, tangent, vertices))
         {
-            bounds = ReadBounds(position, vertices);
-            return position.Count;
+            for (var i = 0; i < vertices.Length; i++)
+            {
+                vertices[i] = ReadVertex(i, position, color, normal, uv, tangent);
+            }
         }
 
-        var minimum = new Vector3(float.PositiveInfinity);
-        var maximum = new Vector3(float.NegativeInfinity);
-        for (var i = 0; i < vertices.Length; i++)
-        {
-            vertices[i] = ReadVertex(i, position, color, normal, uv, tangent);
-            minimum = Vector3.Min(minimum, vertices[i].Position);
-            maximum = Vector3.Max(maximum, vertices[i].Position);
-        }
-        bounds = vertices.IsEmpty ? Bounds.Empty : new Bounds(minimum, maximum);
+        bounds = MeasureBounds(vertices);
         return position.Count;
     }
 
@@ -252,22 +246,19 @@ public static partial class GltfModelReader
     static ReadOnlySpan<T> OptionalFloatSpan<T>(Accessor? accessor) where T : struct =>
         accessor is { } value ? FloatSpan<T>(value) : [];
 
-    static Bounds ReadBounds(Accessor position, ReadOnlySpan<Vertex> vertices)
+    // Measured, since the accessor's own range cannot be trusted: Assimp exports a minimum of zero for every mesh, and
+    // a box that reaches the origin defeats all culling.
+    static Bounds MeasureBounds(ReadOnlySpan<Vertex> vertices)
     {
-        if (position.Description.TryGetProperty("min", out var min) &&
-            position.Description.TryGetProperty("max", out var max))
+        var minimum = new Vector3(float.PositiveInfinity);
+        var maximum = new Vector3(float.NegativeInfinity);
+        foreach (ref readonly var vertex in vertices)
         {
-            return new Bounds(new Vector3(min[0].GetSingle(), min[1].GetSingle(), min[2].GetSingle()),
-                new Vector3(max[0].GetSingle(), max[1].GetSingle(), max[2].GetSingle()));
+            minimum = Vector3.Min(minimum, vertex.Position);
+            maximum = Vector3.Max(maximum, vertex.Position);
         }
 
-        var bounds = Bounds.Empty;
-        foreach (var vertex in vertices)
-        {
-            bounds = bounds.Encapsulate(vertex.Position);
-        }
-
-        return bounds;
+        return new Bounds(minimum, maximum);
     }
 
     static int ReadIndices(JsonElement root, JsonElement primitive, ReadOnlyMemory<byte>[] buffers,

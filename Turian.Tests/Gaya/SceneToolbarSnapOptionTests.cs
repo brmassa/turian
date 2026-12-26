@@ -48,6 +48,24 @@ public sealed class SceneToolbarSnapOptionTests
         Assert.True(tools.SnapEnabled);
     }
 
+    /// <summary>The View menu's debug view submenu changes what the Scene view shows.</summary>
+    [Fact]
+    public void ViewMenuSelectsTheDebugView()
+    {
+        using var host = new SceneToolbarHarness();
+
+        foreach (var view in new[] { LightingDebugView.Normals, LightingDebugView.None })
+        {
+            host.Click("scene/toolbar/View");
+            host.Click(MenuItem(host, 11));
+            host.Click(host.Nodes().Single(node =>
+                node.Id.Contains("/Debug view/", StringComparison.Ordinal)
+                && node.Id.EndsWith("/i" + (int)view)).Id);
+
+            Assert.Equal(view, host.Viewport.DebugView);
+        }
+    }
+
     static string MenuItem(SceneToolbarHarness host, int index) => host.Nodes().Single(node =>
         node.Id.Contains("/menubar/", StringComparison.Ordinal) && node.Id.EndsWith("/i" + index)).Id;
 }

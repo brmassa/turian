@@ -47,12 +47,19 @@ public partial class AnimatorComponent
             ? new AnimationClipAsset { Duration = asset.Duration }
             : null;
 
+    /// <summary>Gets the scene node of a body part, or <c>null</c> when the character has none or has not started.</summary>
+    /// <param name="bone">The body part.</param>
+    public Node? GetBone(HumanoidBone bone)
+    {
+        var index = skeleton is { } bones && (int)bone < bones.Humanoid.Count ? bones.Humanoid[(int)bone] : -1;
+        return index < 0 ? null : bound[index];
+    }
+
     internal Node? TargetNode(PropertyTrack track)
     {
         if (track.Bone is { } bone)
         {
-            var index = skeleton is { IsHumanoid: true } ? skeleton.Humanoid[(int)bone] : -1;
-            return index < 0 ? null : bound[index];
+            return GetBone(bone);
         }
 
         var slot = track.Slot?.AssetId ?? Guid.Empty;

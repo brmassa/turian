@@ -7,16 +7,10 @@ namespace Turian.Engine.Core;
 /// run and every run of the same submesh becomes one instanced draw. Blended materials draw last, farthest first, on a
 /// transparent pipeline; <see cref="InstancedModelComponent"/> batches draw from their own instance buffers.
 /// </summary>
-public partial class StandardRenderSystem : IRenderSystem
+public partial class StandardRenderSystem : IDisposable
 {
     readonly Vulkan vulkan;
-    const string vertShaderPath = "standardShader.vert.spv";
-    const string fragShaderPath = "standardShader.frag.spv";
-
-    StandardPipeline pipeline = null!;
-    StandardPipeline transparentPipeline = null!;
-    readonly RenderPass renderPass;
-    readonly Dictionary<(string Key, bool Blended), StandardPipeline> surfacePipelines = [];
+    readonly Dictionary<(ScenePass Pass, string? Surface, bool Masked, bool Blended), StandardPipeline> pipelines = [];
     PipelineLayout pipelineLayout;
     readonly MaterialDescriptorContext materials;
     readonly RenderList renderList = new();
@@ -25,7 +19,6 @@ public partial class StandardRenderSystem : IRenderSystem
     readonly ConditionalWeakTable<ModelComponent, WorldBoundsCache> worldBounds = [];
     readonly List<(ModelComponent? Component, WorldBoundsCache? Bounds)> preparedBounds = [];
     readonly Plane[] frustumPlanes = new Plane[6];
-    bool prepared;
     float elapsedSeconds;
     readonly Silk.NET.Vulkan.DescriptorSetLayout globalLayout;
     IOcclusionCuller? occlusion;
@@ -60,23 +53,23 @@ public partial class StandardRenderSystem : IRenderSystem
     /// <summary>Submitted standard geometry counts from the latest instrumented frame.</summary>
     public RenderFrameStats FrameStats { get; private set; }
 
-    /// <summary>
-    /// .ctor
-    /// </summary>
-    /// <param name="vulkan"></param>
+    /// <summary>The active lights of the latest prepared frame, in slot order.</summary>
+    internal IReadOnlyList<LightComponent> Lights => renderList.Lights;
+
+    /// <summary>Creates the renderer; its pipelines are built when a material first draws.</summary>
+    /// <param name="vulkan">The Vulkan context.</param>
     /// <param name="assets">The asset database materials and textures are read from.</param>
-    /// <param name="renderPass"></param>
-    /// <param name="globalSetLayout"></param>
-    public StandardRenderSystem(
+    /// <param name="globalSetLayout">The layout of set 0.</param>
+    /// <param name="lightingSetLayout">The layout of set 3.</param>
+    internal StandardRenderSystem(
         Vulkan vulkan,
         AssetDatabase assets,
-        RenderPass renderPass,
-        Silk.NET.Vulkan.DescriptorSetLayout globalSetLayout
+        Silk.NET.Vulkan.DescriptorSetLayout globalSetLayout,
+        Silk.NET.Vulkan.DescriptorSetLayout lightingSetLayout
     )
     {
         this.vulkan = vulkan;
         globalLayout = globalSetLayout;
-        this.renderPass = renderPass;
         materials = new MaterialDescriptorContext(vulkan, assets);
         OcclusionCullingFactory = OcclusionCullers.Find();
         UseOcclusionCulling = OcclusionCullingFactory?.IsEnabled(assets) ?? false;
@@ -84,12 +77,13 @@ public partial class StandardRenderSystem : IRenderSystem
             .AddBinding(0, DescriptorType.StorageBuffer, ShaderStageFlags.VertexBit)
             .Build();
         batches = new InstanceBatches(vulkan, instanceLayout, retired);
-        CreatePipelineLayout(globalSetLayout);
-        CreatePipeline();
+        CreatePipelineLayout(globalSetLayout, lightingSetLayout);
     }
 
-    /// <inheritdoc />
-    public void Prepare(FrameInfo frameInfo, GlobalUbo ubo)
+    /// <summary>Gathers and culls the scene and fills the light slots of <paramref name="ubo"/>.</summary>
+    /// <param name="frameInfo">The frame to render.</param>
+    /// <param name="ubo">The global UBO about to be uploaded.</param>
+    internal void Prepare(FrameInfo frameInfo, GlobalUbo ubo)
     {
         ArgumentNullException.ThrowIfNull(ubo);
 
@@ -98,26 +92,27 @@ public partial class StandardRenderSystem : IRenderSystem
         renderList.Gather(frameInfo.Root, frameInfo.Camera.CullingMask, frameInfo.NodeFilter,
             frameInfo.ExtraRoot, frameInfo.MaterialOverride);
         UpdateLights(renderList.Lights, ubo);
-        var view = frameInfo.Camera.GetViewMatrix();
+        cameraView = frameInfo.Camera.GetViewMatrix();
         if (UseFrustumCulling && (renderList.Models.Count != 0 || renderList.InstancedModels.Count != 0))
         {
-            GeometryUtility.CalculateFrustumPlanes(view * frameInfo.Camera.GetProjectionMatrix(), frustumPlanes);
+            GeometryUtility.CalculateFrustumPlanes(cameraView * frameInfo.Camera.GetProjectionMatrix(), frustumPlanes);
         }
 
         CullingStats = default;
         retired.NextFrame();
+        casters.Clear();
+        casterFrame = null;
         skinning?.BeginFrame();
-        BuildDraws(view);
+        BuildDraws(cameraView);
         skinning?.ReleaseUnseen();
         var stats = CullingStats;
         batches.Prepare(renderList.InstancedModels, UseFrustumCulling ? frustumPlanes : [], ref stats);
         CullingStats = stats;
-        prepared = true;
         indirect = false;
     }
 
-    /// <inheritdoc />
-    public void RecordBeforeRenderPass(FrameInfo frameInfo)
+    /// <summary>Records the instance uploads and the optional occlusion pass, outside any render pass.</summary>
+    internal void UploadBatches(FrameInfo frameInfo)
     {
         batches.Upload(frameInfo.CommandBuffer, frameInfo.FrameIndex);
         skinning?.Record(frameInfo.CommandBuffer, frameInfo.FrameIndex);
@@ -153,43 +148,20 @@ public partial class StandardRenderSystem : IRenderSystem
         for (var i = 0; i < count; i++)
         {
             var draw = renderList.Draws[i];
-            candidates[i] = new OcclusionDraw(draw.Model, draw.SubMesh, draw.ModelMatrix, draw.WorldBounds);
+            candidates[i] = new OcclusionDraw(draw.Model, draw.SubMesh, draw.ModelMatrix, draw.WorldBounds,
+                draw is { Blended: false, Material: { Masked: false, SurfaceProgram: null } });
         }
-    }
-
-    /// <inheritdoc />
-    public unsafe void Render(FrameInfo frameInfo, ref GlobalUbo ubo)
-    {
-        // A host that skips Prepare still draws; its lights then reach the GPU a frame late.
-        if (!prepared)
-        {
-            Prepare(frameInfo, ubo);
-        }
-
-        prepared = false;
-
-        pipeline.Bind(frameInfo.CommandBuffer);
-
-        var descriptorSet = frameInfo.GlobalDescriptorSet;
-        vulkan.Vk.CmdBindDescriptorSets(
-            frameInfo.CommandBuffer,
-            PipelineBindPoint.Graphics,
-            pipelineLayout,
-            0,
-            1,
-            in descriptorSet,
-            0,
-            null
-        );
-
-        RecordDraws(frameInfo.CommandBuffer, frameInfo.FrameIndex);
-
-        // Every material a visible scene needs has resolved by the end of the first frame, so this
-        // reports the settled total once rather than counting textures as they stream in.
-        TextureMemoryReport.ReportIfChanged(vulkan.Device);
     }
 
     void BuildDraws(Matrix4x4 view)
+    {
+        AddModels(renderList.Draws, view, cull: UseFrustumCulling);
+        renderList.Sort();
+        CullingStats = CullingStats with { Submitted = renderList.Draws.Count };
+    }
+
+    // The camera's list is culled and counted; the caster list holds every opaque and masked submesh.
+    void AddModels(List<DrawItem> target, Matrix4x4 view, bool cull)
     {
         while (preparedBounds.Count < renderList.Models.Count)
         {
@@ -214,20 +186,17 @@ public partial class StandardRenderSystem : IRenderSystem
                     entry = (component, worldBounds.GetValue(component, static _ => new WorldBoundsCache()));
                 }
 
-                AddDraws(component, model, node.GlobalTransform, entry.Bounds!, view, ref order);
+                AddDraws(target, component, model, node.GlobalTransform, entry.Bounds!, view, cull, ref order);
             }
             else
             {
                 bounds[i] = default;
             }
         }
-
-        renderList.Sort();
-        CullingStats = CullingStats with { Submitted = renderList.Draws.Count };
     }
 
-    void AddDraws(ModelComponent component, VulkanModel model, Transform global, WorldBoundsCache cached,
-        Matrix4x4 view, ref DrawOrder order)
+    void AddDraws(List<DrawItem> target, ModelComponent component, VulkanModel model, Transform global,
+        WorldBoundsCache cached, Matrix4x4 view, bool cull, ref DrawOrder order)
     {
         var start = 0;
         var last = model.SubMeshes.Count;
@@ -239,17 +208,23 @@ public partial class StandardRenderSystem : IRenderSystem
 
         cached.Update(model, global, start, Math.Max(0, last - start));
         var modelAssetId = component.ModelAssetId;
-        var skinned = Skin(component, ref model, cached.ModelMatrix, start, last, out var posed);
+        // Every view of a frame draws the pose the camera's pass, which runs first, has bound.
+        var camera = ReferenceEquals(target, renderList.Draws);
+        var skinned = camera
+            ? Skin(component, model, cached.ModelMatrix, start, last)
+            : skinning?.Current(component);
+        model = skinned?.Model ?? model;
         if (!ReferenceEquals(order.Model, model))
         {
             order.Model = model;
             order.ModelOrder = renderList.OrderOf(model);
         }
-        var submitted = renderList.Draws.Count;
+
+        var submitted = target.Count;
         for (var i = start; i < last; i++)
         {
-            var bounds = posed.IsEmpty ? cached.Bounds[i - start] : posed;
-            if (UseFrustumCulling && !GeometryUtility.TestPlanesAabb(frustumPlanes, bounds))
+            var bounds = skinned is { WorldBounds.IsEmpty: false } ? skinned.WorldBounds : cached.Bounds[i - start];
+            if (cull && !GeometryUtility.TestPlanesAabb(frustumPlanes, bounds))
             {
                 CullingStats = CullingStats with { Culled = CullingStats.Culled + 1 };
                 continue;
@@ -261,15 +236,20 @@ public partial class StandardRenderSystem : IRenderSystem
                 overrideReference);
             var key = RenderList.SortKey(order.MaterialOrder, order.ModelOrder);
             var blended = material.Blended;
+            if (blended && !camera)
+            {
+                continue;
+            }
+
             var depth = blended ? Vector3.Transform(bounds.Center, view).Z : 0f;
-            renderList.Draws.Add(new DrawItem(model, i, material, cached.ModelMatrix, cached.NormalMatrix, key,
-                renderList.Draws.Count, bounds, component.Node!.RenderLayer, component.Color,
-                component.CustomData, blended, depth, order.PipelineOrder));
+            target.Add(new DrawItem(model, i, material, cached.ModelMatrix, cached.NormalMatrix, key,
+                target.Count, bounds, component.Node!.RenderLayer, component.Color,
+                component.CustomData, blended, depth, order.PipelineOrder, component.CastShadows));
         }
 
-        if (skinned is not null && renderList.Draws.Count > submitted)
+        if (camera && skinned is not null && target.Count > submitted)
         {
-            skinning!.Visible.Add(skinned);
+            skinning!.Show(skinned);
         }
     }
 
@@ -312,7 +292,7 @@ public partial class StandardRenderSystem : IRenderSystem
     void Bind(CommandBuffer commandBuffer, ref RecordState state, VulkanModel model, MaterialResource material)
     {
         // Every pipeline shares one layout, so the sets bound at frame start stay valid across the switch.
-        var next = PipelineFor(material);
+        var next = PipelineFor(material, state.Pass);
         if (!ReferenceEquals(next, state.Pipeline))
         {
             next.Bind(commandBuffer);
@@ -334,10 +314,10 @@ public partial class StandardRenderSystem : IRenderSystem
         }
     }
 
-    InstanceBuffer FrameInstances(int frameIndex, int count)
+    InstanceBuffer FrameInstances(InstanceBuffer?[] buffers, int frameIndex, int count)
     {
-        var slot = frameIndex % frameInstances.Length;
-        var current = frameInstances[slot];
+        var slot = frameIndex % buffers.Length;
+        var current = buffers[slot];
         if (current is not null && current.Capacity >= count)
         {
             return current;
@@ -345,7 +325,7 @@ public partial class StandardRenderSystem : IRenderSystem
 
         retired.Retire(current);
         var capacity = InstanceBuffer.Grow(current?.Capacity ?? 0, count);
-        return frameInstances[slot] = new InstanceBuffer(vulkan, instanceLayout, capacity, hostVisible: true);
+        return buffers[slot] = new InstanceBuffer(vulkan, instanceLayout, capacity, hostVisible: true);
     }
 
     static void WriteInstances(Span<InstanceData> destination, ReadOnlySpan<DrawItem> draws)
@@ -431,20 +411,23 @@ public partial class StandardRenderSystem : IRenderSystem
             instances?.Dispose();
         }
 
+        foreach (var instances in casterInstances)
+        {
+            instances?.Dispose();
+        }
+
         retired.Dispose();
         instanceLayout.Dispose();
         worldBounds.Clear();
         preparedBounds.Clear();
         derivedMaterials.Clear();
         overrideMaterials.Clear();
-        pipeline.Dispose();
-        transparentPipeline.Dispose();
-        foreach (var surface in surfacePipelines.Values)
+        foreach (var pipeline in pipelines.Values)
         {
-            surface.Dispose();
+            pipeline.Dispose();
         }
 
-        surfacePipelines.Clear();
+        pipelines.Clear();
         materials.Dispose();
         vulkan.Vk.DestroyPipelineLayout(vulkan.Device.VkDevice, pipelineLayout, null);
         GC.SuppressFinalize(this);

@@ -211,7 +211,7 @@ public unsafe partial class Device
         }
 
         PhysicalDeviceVulkan13Features vulkan13Features =
-            new() { SType = StructureType.PhysicalDeviceVulkan13Features, Synchronization2 = Vk.True };
+            new() { SType = StructureType.PhysicalDeviceVulkan13Features };
 
         PhysicalDeviceFeatures2 deviceFeatures2 =
             new() { SType = StructureType.PhysicalDeviceFeatures2, PNext = &vulkan13Features };
@@ -222,7 +222,9 @@ public unsafe partial class Device
                && extensionsSupported
                && swapChainAdequate
                && supportedFeatures.SamplerAnisotropy
-               && vulkan13Features.Synchronization2;
+               && supportedFeatures.ImageCubeArray
+               && vulkan13Features.Synchronization2
+               && vulkan13Features.DynamicRendering;
     }
 
     bool CheckDeviceExtensionsSupport(PhysicalDevice candidateDevice) =>

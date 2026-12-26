@@ -41,6 +41,8 @@ Requires .NET 10. Commands share their implementation with Studio through [Edito
 
 Rendering commands (`screenshot`, `play --out`, `pick`) reach graphics only through `IEditorRenderBackend`: the first assembly named `Turian.Editor.Rendering.*` beside the CLI or in a built-in brick's `Precast~/editor` folder supplies the device, offscreen captures and thumbnails. The CLI ships the Vulkan backend; another backend replaces it without CLI changes, and commands that render report a missing backend instead of failing to start.
 
+`screenshot <project> --debug-view <name>` writes one lighting term instead of the lit result: `None` (default), `Cascades` (shadow cascades), `AmbientOcclusion`, `Reflections`, `Irradiance` or `Normals`.
+
 Assemblies named `Turian.Cli.Plugins.*` beside the CLI are loaded as built-in `ICliPlugin` providers. The Studio publishes `theme verify` this way, so a CLI-only installation carries no GUI toolkit and lacks that command.
 
 ## Materialize producer sources

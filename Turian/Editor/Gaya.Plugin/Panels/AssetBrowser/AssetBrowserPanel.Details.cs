@@ -191,7 +191,7 @@ sealed partial class AssetBrowserPanel
             detailsDragSelection = [.. selected];
         }
 
-        var payload = AssetDragPayloads.Create(entry, detailsDragSelection, build.LoadedAssemblies);
+        var payload = AssetDragPayloads.Create(entry, detailsDragSelection, FrameAssemblies);
         gui.DragSource("assets/drag/" + entry.AbsolutePath, payload, keyboard: false);
     }
 

@@ -85,6 +85,7 @@ public sealed class FrameStatisticsTests
         stats.Add(0.05, sample with { DrawCalls = 8, Instances = 20, Triangles = 24 });
         Span<char> buffer = stackalloc char[192];
         Assert.Equal("20.0 fps  |  50.00 ms/frame", Format(0));
+        Assert.Equal("GPU passes: n/a", Format(6));
         Assert.Equal("Render CPU + wait: 2.00 ms", Format(1));
         Assert.Equal("Draws: 6  |  Instances: 15  |  Submitted tris: 18", Format(2));
         Assert.Equal("Submeshes: 10 submitted / 8 CPU culled", Format(3));
@@ -96,7 +97,7 @@ public sealed class FrameStatisticsTests
         Assert.Equal(0, stats.FormatLine(2, [], null, 0));
         for (var i = 0; i < 100; i++)
         {
-            stats.FormatLine(i % 6, buffer, 123.4, 1048576);
+            stats.FormatLine(i % 7, buffer, 123.4, 1048576);
         }
 
         var heapBuffer = new char[192];
@@ -105,10 +106,15 @@ public sealed class FrameStatisticsTests
             for (var i = 0; i < 1000; i++)
             {
                 stats.Add(0.05, sample);
-                stats.FormatLine(i % 6, heapBuffer, 123.4, 1048576);
+                stats.FormatLine(i % 7, heapBuffer, 123.4, 1048576);
             }
         });
         Assert.Equal(0, allocated);
+
+        stats.Add(0.05, sample with { Gpu = new RenderGpuTimings(1, 2, 3, 4, 5, 6) });
+        stats.Add(0.05, sample with { Gpu = new RenderGpuTimings(3, 4, 5, 6, 7, 8) });
+        // Frames without timestamps do not dilute the average.
+        Assert.Equal("GPU ms: shadow 2.00  probe 3.00  AO 4.00  SSR 5.00  main 6.00  post 7.00", Format(6));
 
         string Format(int line)
         {

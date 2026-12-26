@@ -9,6 +9,9 @@ public static class TextureFormats
 {
     const uint blockExtent = 4;
 
+    /// <summary>Linear half-float RGBA (<c>VK_FORMAT_R16G16B16A16_SFLOAT</c>), which HDR textures cook to.</summary>
+    public const Ktx2VkFormat Rgba16Float = (Ktx2VkFormat)97;
+
     /// <summary>
     /// Reports whether <paramref name="format"/> stores 4×4 block-compressed data.
     /// </summary>
@@ -43,6 +46,7 @@ public static class TextureFormats
         Ktx2VkFormat.R8G8B8A8Unorm or Ktx2VkFormat.R8G8B8A8Srgb => 4,
         Ktx2VkFormat.R8Unorm => 1,
         Ktx2VkFormat.R8G8Unorm => 2,
+        Rgba16Float => 8,
         _ => throw new NotSupportedException($"Unsupported texture format: {format}"),
     };
 

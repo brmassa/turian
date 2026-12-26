@@ -10,7 +10,12 @@ sealed partial class AssetBrowserPanel
     };
 
     object? DragPayload(TreeItem item) => item.Tag is AssetEntry entry
-        ? AssetDragPayloads.Create(entry, SelectedEntries, build.LoadedAssemblies) : null;
+        ? AssetDragPayloads.Create(entry, SelectedEntries, FrameAssemblies) : null;
+
+    // Every row asks for them. Kept for one frame only, so an unloaded assembly is not held.
+    IReadOnlyList<Assembly> FrameAssemblies => frameAssemblies ??= [.. build.LoadedAssemblies];
+
+    IReadOnlyList<Assembly>? frameAssemblies;
 
     void OnDrop(TreeItem target, object payload)
     {

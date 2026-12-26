@@ -27,6 +27,7 @@ public sealed class VulkanSceneCapture : ISceneCapture
         {
             CollectStatistics = options.CollectStatistics,
             UseFrustumCulling = options.FrustumCulling,
+            DebugView = options.DebugView,
             OnPopulateGizmos = options.PopulateGizmos,
         };
         presenter = (interfaces ?? UiPresenters.Find())?.Create(vulkan, options.Input, options.Services);

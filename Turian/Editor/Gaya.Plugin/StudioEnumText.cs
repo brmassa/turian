@@ -33,6 +33,20 @@ static class StudioEnumText
         _ => mode.ToString(),
     };
 
+    /// <summary>The name of a lighting debug view in the Scene toolbar's View menu.</summary>
+    /// <param name="view">The view to name.</param>
+    /// <returns>The authored English words.</returns>
+    public static string Name(LightingDebugView view) => view switch
+    {
+        LightingDebugView.None => L("None"),
+        LightingDebugView.Cascades => L("Shadow cascades"),
+        LightingDebugView.AmbientOcclusion => L("Ambient occlusion"),
+        LightingDebugView.Reflections => L("Reflections"),
+        LightingDebugView.Irradiance => L("Irradiance"),
+        LightingDebugView.Normals => L("Normals"),
+        _ => view.ToString(),
+    };
+
     /// <summary>The word of a scene test's status in the Test Runner.</summary>
     /// <param name="status">The status to name.</param>
     /// <returns>The authored English word.</returns>

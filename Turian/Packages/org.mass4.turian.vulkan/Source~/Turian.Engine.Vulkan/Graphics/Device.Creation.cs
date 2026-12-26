@@ -169,11 +169,12 @@ public unsafe partial class Device
         };
         var extensions = meshShading ? [.. requiredDeviceExtensions, meshShaderExtension] : requiredDeviceExtensions;
 
-        // Core Synchronization 2 (Vulkan 1.3); the renderer's barrier and image-layout usage requires it.
+        // Core Vulkan 1.3 features the renderer's passes and barriers require.
         var sync2Features = new PhysicalDeviceVulkan13Features
         {
             SType = StructureType.PhysicalDeviceVulkan13Features,
             Synchronization2 = Vk.True,
+            DynamicRendering = Vk.True,
             PNext = meshShading ? &meshFeatures : null
         };
 
@@ -185,9 +186,12 @@ public unsafe partial class Device
         // Indirect draws carry a per-candidate firstInstance so GPU-culled draws read their own instance data.
         vk.GetPhysicalDeviceFeatures(candidatePhysicalDevice, out var supported);
         var firstInstance = supported.DrawIndirectFirstInstance;
+        var depthClamp = supported.DepthClamp;
         features2.Features = new PhysicalDeviceFeatures
         {
             SamplerAnisotropy = Vk.True,
+            ImageCubeArray = Vk.True,
+            DepthClamp = depthClamp,
             DrawIndirectFirstInstance = firstInstance,
         };
 
@@ -216,6 +220,7 @@ public unsafe partial class Device
         deviceExtensions = extensions;
         supportsMeshShaders = meshShading;
         supportsDrawIndirectFirstInstance = firstInstance;
+        SupportsDepthClamp = depthClamp;
         return logicalDevice;
     }
 
@@ -238,6 +243,14 @@ public unsafe partial class Device
         {
             throw new VulkanException("Vulkan: failed to create command pool: {0}", resultVulkan);
         }
+    }
+
+    /// <summary>Records into a one-time command buffer, submits it and waits for the queue to finish.</summary>
+    internal void RunOnce(Action<CommandBuffer> record)
+    {
+        var commandBuffer = BeginSingleTimeCommands();
+        record(commandBuffer);
+        EndSingleTimeCommands(commandBuffer);
     }
 
     CommandBuffer BeginSingleTimeCommands()

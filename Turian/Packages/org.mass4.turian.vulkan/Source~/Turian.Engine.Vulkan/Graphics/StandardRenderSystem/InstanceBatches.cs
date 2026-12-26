@@ -13,6 +13,9 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
     /// <summary>The batches that passed culling in the latest <see cref="Prepare"/>, in scene order.</summary>
     public List<InstanceBatch> Visible { get; } = [];
 
+    /// <summary>Every batch of the latest <see cref="Prepare"/>, which views other than the camera's cull themselves.</summary>
+    public List<InstanceBatch> Gathered { get; } = [];
+
     /// <summary>Selects the batches to draw this frame and releases those no longer in the scene.</summary>
     /// <param name="components">The active instanced components gathered this frame.</param>
     /// <param name="frustum">The camera frustum planes, or empty to skip culling.</param>
@@ -21,6 +24,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
         ref RenderCullingStats stats)
     {
         Visible.Clear();
+        Gathered.Clear();
         foreach (var component in components)
         {
             if (component.ModelInstance is not VulkanModel model || component.Node is null || component.Count == 0)
@@ -35,6 +39,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
 
             batch.Model = model;
             batch.LastSeen = retired.Frame;
+            Gathered.Add(batch);
             var submeshes = model.SubMeshes.Count * component.Count;
             if (!frustum.IsEmpty && !GeometryUtility.TestPlanesAabb(frustum, component.WorldBounds))
             {
@@ -50,7 +55,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
     }
 
     /// <summary>
-    /// Records the copies of every visible batch's changed instances, ordered after earlier frames' reads of the same
+    /// Records the copies of every gathered batch's changed instances, ordered after earlier frames' reads of the same
     /// buffers and before this frame's vertex shaders. Must run outside a render pass.
     /// </summary>
     /// <param name="commandBuffer">The frame's command buffer.</param>
@@ -59,7 +64,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
     {
         var total = 0;
         var pending = false;
-        foreach (var batch in Visible)
+        foreach (var batch in Gathered)
         {
             var count = PlanUpload(batch);
             total += count;
@@ -81,7 +86,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
         Barrier(commandBuffer, PipelineStageFlags.VertexShaderBit, PipelineStageFlags.TransferBit, 0,
             AccessFlags.TransferWriteBit);
         var offset = 0;
-        foreach (var batch in Visible)
+        foreach (var batch in Gathered)
         {
             if (!batch.Pending)
             {
@@ -241,6 +246,7 @@ sealed unsafe class InstanceBatches(Vulkan vulkan, DescriptorSetLayout layout, R
 
         batches.Clear();
         Visible.Clear();
+        Gathered.Clear();
         foreach (var buffer in staging)
         {
             buffer?.Dispose();

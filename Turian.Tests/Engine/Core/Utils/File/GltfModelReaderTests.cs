@@ -92,6 +92,17 @@ public class GltfModelReaderTests
         Assert.Equal(new Bounds(Vector3.Zero, new Vector3(1, 2, 3)), Assert.Single(builder.SubMeshes).Bounds);
     }
 
+    /// <summary>The range a file states for its positions is ignored: some exporters write a wrong one.</summary>
+    [Fact]
+    public void Read_WrongPositionRange_MeasuresBounds()
+    {
+        var (json, bytes) = Packed();
+        json["accessors"]![0]!["min"] = new JsonArray(-50, -50, -50);
+        json["accessors"]![0]!["max"] = new JsonArray(0, 0, 0);
+
+        Assert.Equal(new Bounds(Vector3.Zero, new Vector3(1, 2, 3)), Assert.Single(Read(json, bytes).SubMeshes).Bounds);
+    }
+
     /// <summary>Verifies separate tightly packed float attribute arrays retain all source values.</summary>
     [Theory]
     [InlineData(false)]

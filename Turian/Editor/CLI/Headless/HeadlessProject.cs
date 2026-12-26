@@ -66,7 +66,7 @@ sealed class HeadlessProject : IDisposable
         {
             Renderer = EditorRenderBackends.Find()
                        ?? throw new InvalidOperationException("No render backend is installed, so nothing can be drawn.");
-            Device = Renderer.CreateDevice(logger);
+            Device = Renderer.CreateDevice(logger, settings);
         }
 
         var registrations = new ServiceCollection()

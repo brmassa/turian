@@ -12,6 +12,9 @@ sealed class SkinnedInstance : IDisposable
     readonly Buffer[] inputs = new Buffer[SwapChain.MaxFramesInFlight];
     readonly DescriptorSet[] sets = new DescriptorSet[SwapChain.MaxFramesInFlight];
     readonly DescriptorPool pool;
+    Vector4[] pose;
+    Vector4[] next;
+    long poseFrame = -1;
 
     /// <summary>Allocates the buffers, starting the posed vertices as the bind pose.</summary>
     /// <param name="vulkan">The Vulkan context.</param>
@@ -27,6 +30,8 @@ sealed class SkinnedInstance : IDisposable
         Morphs = morphs;
         JointCount = source.IsSkinned ? component.JointCount : 0;
         var elements = (uint)Math.Max(1, (JointCount * 4) + (morphs?.Targets.Count ?? 0));
+        pose = new Vector4[elements];
+        next = new Vector4[elements];
         var posed = new Buffer(vulkan, Vertex.SizeOf(), source.VertexCount,
             BufferUsageFlags.VertexBufferBit | BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit,
             MemoryPropertyFlags.DeviceLocalBit);
@@ -70,7 +75,7 @@ sealed class SkinnedInstance : IDisposable
     /// <summary>The number of joint matrices the buffers hold.</summary>
     public int JointCount { get; }
 
-    /// <summary>The number of targets with a weight in the latest <see cref="Upload"/>.</summary>
+    /// <summary>The number of targets with a weight in the latest pose read.</summary>
     public uint ActiveTargets { get; private set; }
 
     /// <summary>The first vertex to pose.</summary>
@@ -78,6 +83,12 @@ sealed class SkinnedInstance : IDisposable
 
     /// <summary>One past the last vertex to pose.</summary>
     public uint End { get; private set; }
+
+    /// <summary>Goes up each time <see cref="ReadPose"/> finds a pose unlike the last one; zero before the first.</summary>
+    public int PoseVersion { get; private set; }
+
+    /// <summary>The box around the posed mesh, empty when the skin records no bounds.</summary>
+    public Bounds WorldBounds { get; set; }
 
     /// <summary>The frame the component was last gathered in.</summary>
     public long LastSeen { get; set; }
@@ -113,19 +124,18 @@ sealed class SkinnedInstance : IDisposable
     }
 
     /// <summary>
-    /// Writes the component's current joint matrices and morph weights for one frame and returns that frame's
-    /// descriptors.
+    /// Reads the component's joint matrices and morph weights, once a frame, and raises <see cref="PoseVersion"/> when
+    /// they differ from the last ones read.
     /// </summary>
-    /// <param name="frame">The frame slot, which no submitted work may still read.</param>
-    public DescriptorSet Upload(int frame)
+    public void ReadPose()
     {
-        var slot = frame % inputs.Length;
-        var data = inputs[slot].AsSpan<Vector4>();
-        if (JointCount > 0)
+        if (poseFrame == LastSeen)
         {
-            Component.WriteJointMatrices(MemoryMarshal.Cast<Vector4, Matrix4x4>(data[..(JointCount * 4)]));
+            return;
         }
 
+        poseFrame = LastSeen;
+        Component.WriteJointMatrices(MemoryMarshal.Cast<Vector4, Matrix4x4>(next.AsSpan(0, JointCount * 4)));
         ActiveTargets = 0;
         for (var i = 0; i < (Morphs?.Targets.Count ?? 0); i++)
         {
@@ -134,13 +144,29 @@ sealed class SkinnedInstance : IDisposable
             if (Math.Abs(weight) > smallestWeight && target.VertexCount > 0)
             {
                 // The shader reads these as integers, so the bits are kept, not the values.
-                data[(JointCount * 4) + (int)ActiveTargets++] = new Vector4(weight,
+                next[(JointCount * 4) + (int)ActiveTargets++] = new Vector4(weight,
                     BitConverter.UInt32BitsToSingle(target.FirstVertex),
                     BitConverter.UInt32BitsToSingle(target.VertexCount),
                     BitConverter.UInt32BitsToSingle(target.DeltaStart));
             }
         }
 
+        next.AsSpan((JointCount * 4) + (int)ActiveTargets).Clear();
+        if (PoseVersion == 0
+            || !MemoryMarshal.AsBytes(next.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(pose.AsSpan())))
+        {
+            PoseVersion++;
+            (pose, next) = (next, pose);
+        }
+    }
+
+    /// <summary>Writes the component's current pose for one frame and returns that frame's descriptors.</summary>
+    /// <param name="frame">The frame slot, which no submitted work may still read.</param>
+    public DescriptorSet Upload(int frame)
+    {
+        ReadPose();
+        var slot = frame % inputs.Length;
+        pose.CopyTo(inputs[slot].AsSpan<Vector4>());
         return sets[slot];
     }
 

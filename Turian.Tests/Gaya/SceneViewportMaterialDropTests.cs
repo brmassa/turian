@@ -7,6 +7,8 @@ namespace Turian.Tests;
 [Collection(SerialTests.Name)]
 public sealed class SceneViewportMaterialDropTests(VulkanFixture fixture) : IClassFixture<VulkanFixture>
 {
+    readonly VulkanFixture fixture = fixture.WithoutSpreadingLight();
+
     static readonly Vector2 outside = new(-1f);
     static readonly Vector2 sky = new(480f, 500f);
 

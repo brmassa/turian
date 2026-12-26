@@ -62,9 +62,9 @@ public class StandardPipeline : IDisposable
     /// <param name="vk">The Vulkan context for graphics operations.</param>
     /// <param name="device">The Vulkan device used for rendering.</param>
     /// <param name="vertBytes">The SPIR-V of the vertex stage, with entry point <c>main</c>.</param>
-    /// <param name="fragBytes">The SPIR-V of the fragment stage, with entry point <c>main</c>.</param>
+    /// <param name="fragBytes">The SPIR-V of the fragment stage, with entry point <c>main</c>, or null for depth only.</param>
     /// <param name="configInfo">The configuration information for the pipeline.</param>
-    public StandardPipeline(Vk vk, Device device, byte[] vertBytes, byte[] fragBytes, PipelineConfigInfo configInfo)
+    public StandardPipeline(Vk vk, Device device, byte[] vertBytes, byte[]? fragBytes, PipelineConfigInfo configInfo)
     {
         this.vk = vk;
         this.device = device;
@@ -244,10 +244,10 @@ public class StandardPipeline : IDisposable
             configInfo);
     }
 
-    unsafe void CreateGraphicsPipelineStd(byte[] vertBytes, byte[] fragBytes, PipelineConfigInfo configInfo)
+    unsafe void CreateGraphicsPipelineStd(byte[] vertBytes, byte[]? fragBytes, PipelineConfigInfo configInfo)
     {
         vertShaderModule = CreateShaderModule(vertBytes);
-        fragShaderModule = CreateShaderModule(fragBytes);
+        fragShaderModule = fragBytes is null ? default : CreateShaderModule(fragBytes);
 
         PipelineShaderStageCreateInfo vertShaderStageInfo =
             new()
@@ -274,6 +274,20 @@ public class StandardPipeline : IDisposable
             };
 
         var shaderStages = stackalloc[] { vertShaderStageInfo, fragShaderStageInfo };
+
+        var colorFormat = configInfo.ColorFormat;
+        var renderingInfo = new PipelineRenderingCreateInfo
+        {
+            SType = StructureType.PipelineRenderingCreateInfo,
+            ColorAttachmentCount = colorFormat == Format.Undefined ? 0u : 1u,
+            PColorAttachmentFormats = &colorFormat,
+            DepthAttachmentFormat = configInfo.DepthFormat,
+        };
+        var dynamicRendering = configInfo.RenderPass.Handle == 0;
+        if (dynamicRendering)
+        {
+            configInfo.ColorBlendInfo.AttachmentCount = renderingInfo.ColorAttachmentCount;
+        }
 
         var bindingDescriptions = configInfo.BindingDescriptions;
         var attributeDescriptions = configInfo.AttributeDescriptions;
@@ -303,7 +317,8 @@ public class StandardPipeline : IDisposable
             var pipelineInfo = new GraphicsPipelineCreateInfo()
             {
                 SType = StructureType.GraphicsPipelineCreateInfo,
-                StageCount = 2,
+                PNext = dynamicRendering ? &renderingInfo : null,
+                StageCount = fragBytes is null ? 1u : 2u,
                 PStages = shaderStages,
                 PVertexInputState = &vertextInputInfo,
                 PInputAssemblyState = &configInfo.InputAssemblyInfo,

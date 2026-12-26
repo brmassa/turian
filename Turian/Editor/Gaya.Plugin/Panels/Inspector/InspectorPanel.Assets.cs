@@ -60,6 +60,12 @@ sealed partial class InspectorPanel
         }
     }
 
+    // The imported skeleton of the one inspected model whose import settings these are.
+    SkeletonAsset? ModelSkeleton(object importSettings) =>
+        frameAssets is [var asset] && ReferenceEquals(asset.Target, importSettings)
+            ? SkeletonAsset.Resolve(database, AssetIdFactory.Derive(asset.Metadata.Id, "skeleton"))
+            : null;
+
     void PrepareAssetForm(Gui gui, AssetInspection inspection)
     {
         if (gui.Pass == Pass.Pass1Build && (!ReferenceEquals(builtFor, inspection)

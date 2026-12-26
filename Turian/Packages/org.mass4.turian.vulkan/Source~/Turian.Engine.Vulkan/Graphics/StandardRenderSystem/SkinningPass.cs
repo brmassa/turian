@@ -41,11 +41,23 @@ sealed unsafe class SkinningPass : IDisposable
         pipeline = CreatePipeline();
     }
 
-    /// <summary>The instances with a submitted draw in the latest prepared frame.</summary>
-    public List<SkinnedInstance> Visible { get; } = [];
+    /// <summary>The instances some view of the latest prepared frame may draw.</summary>
+    public HashSet<SkinnedInstance> Visible { get; } = [];
 
     /// <summary>Forgets the previous frame's visible instances.</summary>
     public void BeginFrame() => Visible.Clear();
+
+    /// <summary>Has <see cref="Record"/> pose an instance this frame.</summary>
+    /// <param name="instance">An instance of this frame.</param>
+    public void Show(SkinnedInstance instance) => Visible.Add(instance);
+
+    /// <summary>Gets the instance bound to a component in this frame, or null when it is drawn static.</summary>
+    /// <param name="component">The component drawn.</param>
+    public SkinnedInstance? Current(ModelComponent component) =>
+        component is SkinnedModelComponent skinned && instances.TryGetValue(skinned, out var instance)
+        && instance.LastSeen == retired.Frame
+            ? instance
+            : null;
 
     /// <summary>Gets the component's instance, replaced when its model, mesh or joint count changed.</summary>
     /// <param name="component">A component that has bound its skin, or whose mesh has morph targets.</param>

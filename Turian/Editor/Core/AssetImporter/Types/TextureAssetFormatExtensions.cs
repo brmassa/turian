@@ -11,7 +11,8 @@ static class TextureAssetFormatExtensions
         [".bmp"] = TextureAssetFormat.Bmp,
         [".gif"] = TextureAssetFormat.Gif,
         [".webp"] = TextureAssetFormat.Webp,
-        [".dds"] = TextureAssetFormat.Dds
+        [".dds"] = TextureAssetFormat.Dds,
+        [".hdr"] = TextureAssetFormat.Hdr
     };
 
     public static TextureAssetFormat FromFilePath(string filePath) =>

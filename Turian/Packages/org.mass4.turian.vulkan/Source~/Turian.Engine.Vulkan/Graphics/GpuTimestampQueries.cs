@@ -3,14 +3,22 @@ namespace Turian.Engine.Core;
 /// <summary>One bounded set of timestamp queries for an offscreen target's single in-flight submission.</summary>
 sealed unsafe class GpuTimestampQueries(Vk vk, Device device) : IDisposable
 {
-    const int queryCount = 4;
-    static readonly string[] phaseNames = ["GPU preparation", "Scene render pass", "Readback copy"];
+    /// <summary>The most named phases one submission can report; later marks are ignored.</summary>
+    public const int MaxPhases = 16;
+
+    const int queryCount = MaxPhases + 1;
+    readonly string[] names = new string[MaxPhases];
+    readonly GpuPassTiming[] passes = new GpuPassTiming[MaxPhases];
     QueryPool pool;
     uint validBits;
     double period;
     bool initialized;
     GpuSubmissionStatus failure;
     int written;
+    int count;
+
+    /// <summary>The phases of the last completed read, in submission order; reused by the next one.</summary>
+    public ReadOnlySpan<GpuPassTiming> Passes => passes.AsSpan(0, count);
 
     /// <summary>Resets the query range once the previous submission no longer uses it.</summary>
     public void Begin(CommandBuffer commandBuffer)
@@ -19,51 +27,64 @@ sealed unsafe class GpuTimestampQueries(Vk vk, Device device) : IDisposable
         {
             Initialize();
         }
-        written = 0;
+        written = count = 0;
         if (pool.Handle != 0)
         {
             vk.CmdResetQueryPool(commandBuffer, pool, 0, queryCount);
-            Mark(commandBuffer, 0);
+            Write(commandBuffer);
         }
     }
 
-    /// <summary>Records completion up to a boundary in GPU submission order.</summary>
-    public void Mark(CommandBuffer commandBuffer, uint index)
+    /// <summary>Ends a named phase: the work recorded since the previous mark belongs to it.</summary>
+    public void Mark(CommandBuffer commandBuffer, string phase)
     {
-        if (pool.Handle == 0 || index != written)
+        if (pool.Handle == 0 || written is 0 or >= queryCount)
         {
             return;
         }
-        vk.CmdWriteTimestamp2(commandBuffer, PipelineStageFlags2.AllCommandsBit, pool, index);
+        names[written - 1] = phase;
+        Write(commandBuffer);
+    }
+
+    void Write(CommandBuffer commandBuffer)
+    {
+        vk.CmdWriteTimestamp2(commandBuffer, PipelineStageFlags2.AllCommandsBit, pool, (uint)written);
         written++;
     }
 
-    /// <summary>Reads a completed submission without waiting for query availability.</summary>
-    public GpuSubmissionStatus Read(TimeSpan submissionEnvelope, out GpuPassTiming[] passes)
+    /// <summary>Reads a completed submission into <see cref="Passes"/> without waiting for availability.</summary>
+    public GpuSubmissionStatus Read(TimeSpan submissionEnvelope)
     {
-        passes = [];
+        count = 0;
         if (pool.Handle == 0)
         {
             return failure;
         }
-        if (written != queryCount)
+        if (written < 2)
         {
             return GpuSubmissionStatus.Unavailable;
         }
         var timestamps = stackalloc ulong[queryCount];
-        var result = vk.GetQueryPoolResults(device.VkDevice, pool, 0, queryCount, queryCount * sizeof(ulong),
+        var result = vk.GetQueryPoolResults(device.VkDevice, pool, 0, (uint)written, (nuint)(written * sizeof(ulong)),
             timestamps, sizeof(ulong), QueryResultFlags.Result64Bit);
-        return result == Result.Success && TryDecode(new ReadOnlySpan<ulong>(timestamps, queryCount),
-            validBits, period, submissionEnvelope, out passes)
-            ? GpuSubmissionStatus.Complete : GpuSubmissionStatus.Unavailable;
+        if (result != Result.Success || !TryDecode(new ReadOnlySpan<ulong>(timestamps, written),
+            names.AsSpan(0, written - 1), validBits, period, submissionEnvelope, passes))
+        {
+            return GpuSubmissionStatus.Unavailable;
+        }
+        count = written - 1;
+        return GpuSubmissionStatus.Complete;
     }
 
-    /// <summary>Converts wrapping device ticks into elapsed times within one submission.</summary>
-    internal static bool TryDecode(ReadOnlySpan<ulong> timestamps, uint validBits, double period,
-        TimeSpan submissionEnvelope, out GpuPassTiming[] passes)
+    /// <summary>
+    /// Converts wrapping device ticks into elapsed times within one submission: one timestamp starts it and one ends
+    /// each named phase. <paramref name="passes"/> is written only on success.
+    /// </summary>
+    internal static bool TryDecode(ReadOnlySpan<ulong> timestamps, ReadOnlySpan<string> names, uint validBits,
+        double period, TimeSpan submissionEnvelope, Span<GpuPassTiming> passes)
     {
-        passes = [];
-        if (timestamps.Length != queryCount || validBits is 0 or > 64 || !double.IsFinite(period) || period <= 0 ||
+        if (timestamps.Length is < 2 or > queryCount || names.Length != timestamps.Length - 1 ||
+            passes.Length < names.Length || validBits is 0 or > 64 || !double.IsFinite(period) || period <= 0 ||
             submissionEnvelope < TimeSpan.Zero ||
             submissionEnvelope.TotalNanoseconds >= Math.ScaleB(period, (int)validBits))
         {
@@ -71,9 +92,9 @@ sealed unsafe class GpuTimestampQueries(Vk vk, Device device) : IDisposable
         }
 
         var mask = ulong.MaxValue >> (64 - (int)validBits);
-        Span<double> durations = stackalloc double[queryCount - 1];
+        Span<double> durations = stackalloc double[MaxPhases];
         var totalNanoseconds = 0d;
-        for (var i = 0; i < durations.Length; i++)
+        for (var i = 0; i < names.Length; i++)
         {
             var ticks = unchecked(timestamps[i + 1] - timestamps[i]) & mask;
             durations[i] = ticks * period;
@@ -86,10 +107,9 @@ sealed unsafe class GpuTimestampQueries(Vk vk, Device device) : IDisposable
         }
 
         var offset = 0d;
-        passes = new GpuPassTiming[durations.Length];
-        for (var i = 0; i < durations.Length; i++)
+        for (var i = 0; i < names.Length; i++)
         {
-            passes[i] = new GpuPassTiming(phaseNames[i], offset, durations[i] / 1_000_000d);
+            passes[i] = new GpuPassTiming(names[i], offset, durations[i] / 1_000_000d);
             offset += passes[i].DurationMilliseconds;
         }
         return true;

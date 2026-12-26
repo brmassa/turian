@@ -26,6 +26,17 @@ public class ModelImportSettings
     public bool ImportAnimations { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the humanoid body parts set by hand; the others are recognised from the node names.
+    /// </summary>
+    public List<HumanoidBoneOverride> BoneMap { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets a skeleton of the same rig resting in the pose clips are retargeted from, for a file that rests
+    /// in a posed frame.
+    /// </summary>
+    public AssetReference<SkeletonAsset>? ReferencePose { get; set; }
+
+    /// <summary>
     /// Gets or sets whether normals should be recalculated during import.
     /// </summary>
     public bool RecalculateNormals { get; set; }

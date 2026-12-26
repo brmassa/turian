@@ -31,6 +31,9 @@ public partial class SwapChain : IDisposable
     /// <returns>An array of image views.</returns>
     public ImageView[] GetSwapChainImageViews() => swapChainImageViews;
 
+    /// <summary>Gets the images behind <see cref="GetDepthImageViews"/>.</summary>
+    internal Image[] GetDepthImages() => depthImages;
+
     /// <summary>
     /// Gets the multisampled depth views the scene renders into, one per swap chain image.
     /// </summary>

@@ -6,6 +6,10 @@ public partial class AnimatorComponent
     Vector3 motion;
     float turn;
 
+    // The root motion on show, per second, and as it was when the cross-fade began.
+    (Vector3 Travel, float Turn) speed;
+    (Vector3 Travel, float Turn) frozenSpeed;
+
     /// <summary>Raised after the pose is written, once for each marker of the playing clip that was crossed.</summary>
     public event Action<AnimationEvent>? EventRaised;
 
@@ -46,8 +50,24 @@ public partial class AnimatorComponent
         RootMotionDelta = new(Vector3.Zero, Quaternion.Identity);
     }
 
-    void EndRootMotion()
+    void FreezeRootMotion() => frozenSpeed = speed;
+
+    void AddFrozenRootMotion(float deltaTime, float weight)
     {
+        if (RootMotionMode != RootMotionMode.None)
+        {
+            motion += frozenSpeed.Travel * (deltaTime * weight);
+            turn += frozenSpeed.Turn * (deltaTime * weight);
+        }
+    }
+
+    void EndRootMotion(float deltaTime)
+    {
+        if (deltaTime > 0)
+        {
+            speed = (motion / deltaTime, turn / deltaTime);
+        }
+
         RootMotionDelta = new(motion, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn));
         if (RootMotionMode != RootMotionMode.Apply || Node is not { } node)
         {
